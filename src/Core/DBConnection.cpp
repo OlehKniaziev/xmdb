@@ -134,8 +134,7 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         UZ column_count = query_schema.column_types.count;
         ColumnType *column_types = ctx->allocator->alloc<ColumnType>(column_count);
         for (UZ i = 0; i < column_count; ++i) {
-            Type type = query_schema.column_types[i];
-            ColumnType column_type = type_to_column_type(type);
+            ColumnType column_type = query_schema.column_types[i];
             column_types[i] = column_type;
         }
 

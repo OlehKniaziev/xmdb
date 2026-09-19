@@ -13,12 +13,12 @@ using ok::StringView;
 using ok::Table;
 
 namespace xmdb::SQL {
-#define XMDB_ENUM_COLUMN_TYPES \
-    X(INTEGER) \
-    X(FLOAT) \
-    X(DOUBLE) \
-    X(TEXT) \
-    X(BOOLEAN) \
+#define XMDB_ENUM_COLUMN_TYPES                                                 \
+    X(INTEGER)                                                                 \
+    X(FLOAT)                                                                   \
+    X(DOUBLE)                                                                  \
+    X(TEXT)                                                                    \
+    X(BOOLEAN)                                                                 \
     X(PNG)
 
 /**
@@ -26,7 +26,7 @@ namespace xmdb::SQL {
  */
 enum class ColumnType {
 #define X(type) type,
-XMDB_ENUM_COLUMN_TYPES
+    XMDB_ENUM_COLUMN_TYPES
 #undef X
 };
 
@@ -44,19 +44,24 @@ const char *column_type_to_string(ColumnType type);
  */
 ok::Optional<ColumnType> parse_column_type(ok::StringView sv);
 
+#define XMDB_ENUM_TYPES                                                        \
+    X(INT)                                                                     \
+    X(STRING)                                                                  \
+    X(PNG)                                                                     \
+    X(IMAGE_CHUNK)                                                             \
+    X(BOOL)                                                                    \
+    X(NULL)                                                                    \
+    X(TABLE)                                                                   \
+    X(FLOAT)                                                                   \
+    X(DOUBLE)
+
 /**
  * @brief Supported SQL data types.
  */
 enum Type {
-    TYPE_INT,         ///< Integer.
-    TYPE_STRING,      ///< String.
-    TYPE_PNG,         ///< PNG image data.
-    TYPE_IMAGE_CHUNK, ///< A chunk of an image.
-    TYPE_BOOL,        ///< Boolean.
-    TYPE_NULL,        ///< NULL value.
-    TYPE_TABLE,       ///< A database table.
-    TYPE_FLOAT,       ///< Single-precision floating point.
-    TYPE_DOUBLE,      ///< Double-precision floating point.
+#define X(type) TYPE_##type,
+    XMDB_ENUM_TYPES
+#undef X
 };
 
 /**
@@ -74,6 +79,13 @@ Type column_type_to_type(ColumnType col_type);
 bool is_image(Type type);
 
 /**
+ * @brief Checks if a column type represents image data.
+ * @param type The type to check.
+ * @return true if it's an image type, false otherwise.
+ */
+bool is_image(ColumnType type);
+
+/**
  * @brief Gets the human-readable name of a type.
  * @param type The type.
  * @return The name string.
@@ -85,23 +97,29 @@ const char *type_name(Type type);
  */
 struct TypedTableSchema {
     Slice<String> column_names; ///< Names of the columns.
-    Slice<Type> column_types;   ///< Types of the columns.
+    Slice<ColumnType> column_types; ///< Types of the columns.
 };
 
 /**
  * @brief Signature of a SQL function.
  */
 struct FunctionSignature {
-    Type return_type;            ///< The type of the value returned by the function.
+    Type return_type; ///< The type of the value returned by the function.
     Slice<Type> parameter_types; ///< The types of the function parameters.
 };
 
-struct TypedQuery { /* TODO */ };
+struct TypedQuery { /* TODO */
+};
+
+struct DatabaseSchema {
+    ok::Table<StringView, TypedTableSchema> table_schemas;
+};
 
 /**
  * @brief Context for the type-checking phase.
  */
-struct TypingContext {
+class TypingContext {
+public:
     /**
      * @brief Constructs a new TypingContext.
      * @param allocator The allocator to use.
@@ -109,12 +127,40 @@ struct TypingContext {
      */
     TypingContext(Allocator *allocator, StringView source);
 
-    /**
-     * @brief Type checks a compiled query.
-     * @param query The query to check.
-     * @param out Pointer to store the resulting TypedCompiledQuery.
-     * @return true if successful, false otherwise.
-     */
     Result<TypedQuery, ErrorWithSourceLocation> type_check_query(Query *query);
+
+    Result<Type, ErrorWithSourceLocation> type_check_expr(Expr *);
+
+    // TODO(oleh): Left only for compatibility with existing code, should be
+    // removed as the `type_check_query` method returns a result.
+    [[deprecated]]
+    Optional<ErrorWithSourceLocation> error;
+
+private:
+    Result<TypedTableSchema, ErrorWithSourceLocation>
+    lookup_table(Token where, ok::StringView name);
+
+    Result<DatabaseSchema *, ErrorWithSourceLocation>
+    lookup_db(Token where, ok::StringView name);
+
+    Result<void, ErrorWithSourceLocation>
+    type_check_create_table_stmt(CreateTableStmt *);
+
+    Result<void, ErrorWithSourceLocation> type_check_alter_stmt(AlterStmt *);
+
+    Result<void, ErrorWithSourceLocation> type_check_insert_stmt(InsertStmt *);
+
+    Result<void, ErrorWithSourceLocation> type_check_update_stmt(UpdateStmt *);
+
+    Result<void, ErrorWithSourceLocation> type_check_drop_stmt(DropStmt *);
+
+    Result<void, ErrorWithSourceLocation> type_check_delete_stmt(DeleteStmt *);
+
+    Result<void, ErrorWithSourceLocation> type_check_use_stmt(UseStmt *);
+
+    DatabaseSchema *m_current_db_schema;
+    ok::Table<StringView, DatabaseSchema *> m_db_schemas;
+    ok::Allocator *m_allocator;
+    StringView m_source;
 };
-};
+}; // namespace xmdb::SQL
