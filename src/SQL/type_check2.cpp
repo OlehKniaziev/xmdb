@@ -9,15 +9,39 @@ namespace xmdb::SQL {
     } while (false)
 
 const char *type_name(Type type) {
-    switch (type) {
+    switch (type.kind) {
 #define X(type)                                                                \
-    case TYPE_##type: return #type;
+    case TypeKind::type: return #type;
         XMDB_ENUM_TYPES
 #undef X
     }
+
+    OK_UNREACHABLE();
+}
+
+bool is_image(Type ty) {
+    return ty.kind == TypeKind::PNG || ty.kind == TypeKind::IMAGE_CHUNK;
 }
 
 namespace {
+bool is_comparable(TypeKind type) {
+    return type == TypeKind::NIL || type == TypeKind::INT || type == TypeKind::STRING ||
+           type == TypeKind::BOOL;
+}
+
+Type column_type_to_type(ColumnType ct) {
+    switch (ct) {
+    case ColumnType::FLOAT:   return Type::FLOAT;
+    case ColumnType::DOUBLE:  return Type::DOUBLE;
+    case ColumnType::TEXT:    return Type::TEXT;
+    case ColumnType::BOOLEAN: return Type::BOOL;
+    case ColumnType::PNG:     return Type::PNG;
+    case ColumnType::INTEGER: return Type::INT;
+    }
+
+    OK_UNREACHABLE();
+}
+
 const char *type_name(ColumnType type) {
     switch (type) {
 #define X(type)                                                                \
@@ -25,16 +49,31 @@ const char *type_name(ColumnType type) {
         XMDB_ENUM_COLUMN_TYPES
 #undef X
     }
+
+    OK_UNREACHABLE();
 }
 
 bool is_compatible(Type type, ColumnType col_type) {
-    return (type == TYPE_INT && col_type == ColumnType::INTEGER) ||
-           (type == TYPE_STRING && col_type == ColumnType::TEXT) ||
-           (type == TYPE_FLOAT && col_type == ColumnType::FLOAT) ||
-           (type == TYPE_DOUBLE && col_type == ColumnType::DOUBLE) ||
+    return (type.kind == TypeKind::INT && col_type == ColumnType::INTEGER) ||
+           (type.kind == TypeKind::STRING && col_type == ColumnType::TEXT) ||
+           (type.kind == TypeKind::FLOAT && col_type == ColumnType::FLOAT) ||
+           (type.kind == TypeKind::DOUBLE && col_type == ColumnType::DOUBLE) ||
            (is_image(type) && is_image(col_type));
 }
 
+bool are_compatible(Type lhs, Type rhs) {
+    if (lhs.kind == TypeKind::NIL || rhs.kind == TypeKind::NIL) return true;
+
+    if (is_image(lhs) && is_image(rhs)) return true;
+
+    if (lhs != rhs) return false;
+
+    if (lhs.kind == TypeKind::TABLE) {
+        OK_TODO();
+    }
+
+    return true;
+}
 } // namespace
 
 
@@ -312,5 +351,109 @@ TypingContext::type_check_query(Query *query) {
     }
 
     OK_TODO();
+}
+
+Result<Type, ErrorWithSourceLocation>
+TypingContext::type_check_binary_op_expr(BinaryOpExpr *binary_op) {
+    auto lhs_type = EXPECT(type_check_expr(binary_op->lhs));
+    auto rhs_type = EXPECT(type_check_expr(binary_op->rhs));
+
+    if (!are_compatible(lhs_type, rhs_type)) {
+        ERR(binary_op->token,
+            "types '%s' (lhs) and '%s' (rhs) are not compatible",
+            type_name(lhs_type), type_name(rhs_type));
+    }
+
+    switch (binary_op->kind) {
+    case BinaryOpExpr::Kind::EQ:
+    case BinaryOpExpr::Kind::GT:
+    case BinaryOpExpr::Kind::LT: {
+        if (!is_comparable(lhs_type.kind)) {
+            ERR(binary_op->lhs->token,
+                "values of type '%s' (lhs) are not compatible",
+                type_name(lhs_type));
+        }
+
+        if (!is_comparable(rhs_type.kind)) {
+            ERR(binary_op->rhs->token,
+                "values of type '%s' (rhs) are not compatible",
+                type_name(rhs_type));
+        }
+
+
+        return Type::BOOL;
+    }
+    }
+
+    OK_UNREACHABLE();
+}
+
+Result<Type, ErrorWithSourceLocation>
+TypingContext::type_check_call_expr(CallExpr *call) {
+    (void) call;
+    OK_TODO();
+}
+
+Result<Type, ErrorWithSourceLocation>
+TypingContext::type_check_select_expr(SelectExpr *select) {
+    auto table_type = EXPECT(type_check_expr(select->table));
+    if (table_type.kind != TypeKind::TABLE) {
+        ERR(select->table->token,
+            "cannot SELECT from an expression of type '%s'",
+            type_name(table_type));
+    }
+
+    auto *table_schema = table_type.value.as<TypedTableSchema *>();
+    auto _scope_guard = enter_scope(table_schema);
+
+    OK_TODO();
+}
+
+Result<Type, ErrorWithSourceLocation>
+TypingContext::type_check_identifier_expr(IdentifierExpr *identifier) {
+    Scope scope = current_scope();
+
+    switch (scope.kind) {
+    case Scope::Kind::TABLE: {
+        auto *table_schema = scope.table_schema.get();
+
+        for (UZ column_idx = 0; column_idx < table_schema->column_names.count; ++column_idx) {
+            auto column_name = table_schema->column_names[column_idx];
+            if (column_name != identifier->value) {
+                continue;
+            }
+
+            auto column_type = table_schema->column_types[column_idx];
+
+        }
+    }
+    case Scope::Kind::GLOBAL:
+
+    }
+}
+
+Result<Type, ErrorWithSourceLocation>
+TypingContext::type_check_star_expr(StarExpr *star) {
+}
+
+Result<Type, ErrorWithSourceLocation>
+TypingContext::type_check_expr(Expr *expr) {
+    switch (expr->type) {
+    case Expr::Type::TRUE_LIT:
+    case Expr::Type::FALSE_LIT:   return TypeKind::BOOL;
+    case Expr::Type::NULL_LIT:    return TypeKind::NIL;
+    case Expr::Type::STRING_LIT:  return TypeKind::STRING;
+    case Expr::Type::INTEGER_LIT: return TypeKind::INT;
+    case Expr::Type::BINARY_OP:
+        return type_check_binary_op_expr(static_cast<BinaryOpExpr *>(expr));
+    case Expr::Type::CALL:
+        return type_check_call_expr(static_cast<CallExpr *>(expr));
+    case Expr::Type::SELECT:
+        return type_check_select_expr(static_cast<SelectExpr *>(expr));
+    case Expr::Type::IDENT:
+        return type_check_identifier_expr(static_cast<IdentifierExpr *>(expr));
+    case Expr::Type::STAR:
+        return type_check_star_expr(static_cast<StarExpr *>(expr));
+    }
 }
 } // namespace xmdb::SQL

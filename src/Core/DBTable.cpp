@@ -352,7 +352,7 @@ DBTableStream DBTableStream::from_value(ok::Allocator *allocator, DBValue *value
 ok::Optional<Value> DBTableStream::next() {
     switch (m_type) {
     case Type::CONSTANT: {
-        ConstDBValue constant = m_u.constant;
+        auto &constant = m_u.as<ConstDBValue>();
 
         switch (constant.kind()) {
         case ConstDBValue::ConstKind::INT: {
@@ -380,11 +380,12 @@ ok::Optional<Value> DBTableStream::next() {
         OK_UNREACHABLE();
     }
     case Type::COMPUTE: {
-        ComputationStream comp = m_u.compute;
+        const auto &comp = m_u.as<ComputationStream>();
         return comp.comp(comp.arg);
     }
     case Type::COLUMN: {
-        ColumnStream *col = &m_u.column;
+        auto *col = &m_u.as<ColumnStream>();
+
         DBTable *table = col->table;
         DBState *state = table->state();
         UZ records_count = state->header.record_count;

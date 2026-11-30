@@ -228,12 +228,12 @@ DECLARE_HANDLER(run_query_handler) {
                     WebJsonPutKey(column_name);
 
                     switch (value.type()) {
-                    case Value::Type::INT: {
+                    case Value::TypeKind::INT: {
                         S64 n = value.as_int();
                         WebJsonPutNumber(n);
                         break;
                     }
-                    case Value::Type::STRING: {
+                    case Value::TypeKind::STRING: {
                         FixedString s = value.as_string();
                         web_string_view value = {
                             .Items = (u8 *) s.items,
@@ -244,7 +244,7 @@ DECLARE_HANDLER(run_query_handler) {
 
                         break;
                     }
-                    case Value::Type::BOOL: {
+                    case Value::TypeKind::BOOL: {
                         bool b = value.as_bool();
 
                         if (b) {
@@ -255,7 +255,7 @@ DECLARE_HANDLER(run_query_handler) {
 
                         break;
                     }
-                    case Value::Type::IMAGE_CHUNK: {
+                    case Value::TypeKind::IMAGE_CHUNK: {
                         ImageChunk *chunk = value.as_chunk();
 
                         WebJsonBeginObject();
@@ -281,7 +281,7 @@ DECLARE_HANDLER(run_query_handler) {
 
                         break;
                     }
-                    case Value::Type::BIG_STRING: {
+                    case Value::TypeKind::BIG_STRING: {
                         OK_UNREACHABLE();
                     }
                     }

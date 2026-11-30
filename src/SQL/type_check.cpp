@@ -38,12 +38,12 @@ static void error_on(TypingContext *ctx, Token token, String message) {
 
 Type column_type_to_type(ColumnType column_type) {
     switch (column_type) {
-    case ColumnType::INTEGER: return TYPE_INT;
-    case ColumnType::FLOAT:   return TYPE_FLOAT;
-    case ColumnType::DOUBLE:  return TYPE_DOUBLE;
-    case ColumnType::TEXT:    return TYPE_STRING;
-    case ColumnType::PNG:     return TYPE_PNG;
-    case ColumnType::BOOLEAN: return TYPE_BOOL;
+    case ColumnTypeKind::INTEGER: return TYPE_INT;
+    case ColumnTypeKind::FLOAT:   return TYPE_FLOAT;
+    case ColumnTypeKind::DOUBLE:  return TYPE_DOUBLE;
+    case ColumnTypeKind::TEXT:    return TYPE_STRING;
+    case ColumnTypeKind::PNG:     return TYPE_PNG;
+    case ColumnTypeKind::BOOLEAN: return TYPE_BOOL;
     }
 
     OK_UNREACHABLE();

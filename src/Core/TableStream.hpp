@@ -85,7 +85,7 @@ public:
     /**
      * @brief Constructs a new DiskStore.
      */
-    DiskStore() : Store(Store::Type::DISK) {
+    DiskStore() : Store(Store::TypeKind::DISK) {
     }
 
 private:

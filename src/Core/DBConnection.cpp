@@ -1,11 +1,11 @@
 #include "DBConnection.hpp"
+#include "DBRecord.hpp"
 #include "Logger.hpp"
-#include "DBRecord.hpp"
-#include "constants.hpp"
-#include "Result.hpp"
-#include "image.hpp"
 #include "Png.hpp"
-#include "DBRecord.hpp"
+#include "Result.hpp"
+#include "constants.hpp"
+#include "image.hpp"
+#include "meta.hpp"
 
 #include <SQL/ir.hpp>
 #include <SQL/util.hpp>
@@ -20,23 +20,25 @@ DBConnection::DBConnection(DBPool *pool, DBDescriptor *db, DBUser *user) :
 }
 
 static inline ColumnType type_to_column_type(Type type) {
-    switch (type) {
-    case TYPE_INT:    return ColumnType::INTEGER;
-    case TYPE_STRING: return ColumnType::TEXT;
-    case TYPE_PNG:    return ColumnType::PNG;
-    case TYPE_BOOL:   return ColumnType::BOOLEAN;
-    case TYPE_FLOAT:  return ColumnType::FLOAT;
-    case TYPE_DOUBLE: return ColumnType::DOUBLE;
+    switch (type.kind) {
+    case TYPE_INT:         return ColumnTypeKind::INTEGER;
+    case TYPE_STRING:      return ColumnTypeKind::TEXT;
+    case TYPE_PNG:         return ColumnTypeKind::PNG;
+    case TYPE_BOOL:        return ColumnTypeKind::BOOLEAN;
+    case TYPE_FLOAT:       return ColumnTypeKind::FLOAT;
+    case TYPE_DOUBLE:      return ColumnTypeKind::DOUBLE;
 
     case TYPE_IMAGE_CHUNK:
     case TYPE_NULL:
-    case TYPE_TABLE:  OK_PANIC("Unsupported type to column type conversion");
+    case TYPE_TABLE: OK_PANIC("Unsupported type to column type conversion");
     }
 
     OK_UNREACHABLE();
 }
 
-static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionContext *ctx, DBConnection *conn) {
+static void execute_instruction(TypedCompiledQuery *query, UZ i,
+                                QueryExecutionContext *ctx,
+                                DBConnection *conn) {
     IRInstruction instr = query->untyped.instructions[i];
     switch (instr.op) {
     case IRInstructionOperator_Eq: {
@@ -76,7 +78,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_FetchColumn: {
-        Triple<String, U32, StringView> operands = operands_of_FetchColumn(&query->untyped, i);
+        Triple<String, U32, StringView> operands =
+                operands_of_FetchColumn(&query->untyped, i);
 
         DBTable *table = ctx->fetch_table(operands.op2);
 
@@ -89,7 +92,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_FetchTable: {
-        Triple<String, StringView, TableSchema *> operands = operands_of_FetchTable(&query->untyped, i);
+        Triple<String, StringView, TableSchema *> operands =
+                operands_of_FetchTable(&query->untyped, i);
 
         DBTable *table = ctx->fetch_table(operands.op2);
         ctx->put_table(i, table);
@@ -97,7 +101,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_CreateTable: {
-        Tuple<StringView, TableSchema *> operands = operands_of_CreateTable(&query->untyped, i);
+        Tuple<StringView, TableSchema *> operands =
+                operands_of_CreateTable(&query->untyped, i);
         ctx->create_table(operands.op1, operands.op2);
         break;
     }
@@ -107,7 +112,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_AlterUserProperty: {
-        Triple<StringView, StringView, U32> operands = operands_of_AlterUserProperty(&query->untyped, i);
+        Triple<StringView, StringView, U32> operands =
+                operands_of_AlterUserProperty(&query->untyped, i);
         DBValue *property_value = ctx->fetch_var(operands.op3);
         ctx->alter_user_property(operands.op1, operands.op2, property_value);
         break;
@@ -117,7 +123,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_EmitColumn: {
-        Triple<U32, U32, StringView> operands = operands_of_EmitColumn(&query->untyped, i);
+        Triple<U32, U32, StringView> operands =
+                operands_of_EmitColumn(&query->untyped, i);
 
         DBTable *table = ctx->fetch_table(operands.op1);
 
@@ -132,7 +139,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         TypedTableSchema query_schema = opt_query_schema.get();
 
         UZ column_count = query_schema.column_types.count;
-        ColumnType *column_types = ctx->allocator->alloc<ColumnType>(column_count);
+        ColumnType *column_types =
+                ctx->allocator->alloc<ColumnType>(column_count);
         for (UZ i = 0; i < column_count; ++i) {
             ColumnType column_type = query_schema.column_types[i];
             column_types[i] = column_type;
@@ -151,7 +159,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_ConstString: {
-        Tuple<String, StringView> operands = operands_of_ConstString(&query->untyped, i);
+        Tuple<String, StringView> operands =
+                operands_of_ConstString(&query->untyped, i);
         String string_constant_value = operands.op2.to_string(ctx->allocator);
         String *string_constant = ctx->allocator->alloc<String>();
         *string_constant = string_constant_value;
@@ -180,7 +189,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_InsertColumn: {
-        Tuple<StringView, U32> operands = operands_of_InsertColumn(&query->untyped, i);
+        Tuple<StringView, U32> operands =
+                operands_of_InsertColumn(&query->untyped, i);
 
         DBValue *column_value = ctx->fetch_var(operands.op2);
         StringView column_name = operands.op1;
@@ -192,14 +202,16 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         ctx->insert_row();
         break;
     }
-    case IRInstructionOperator_CommitInsert: { // NOTE(oleh): This instruction has no operands!
+    case IRInstructionOperator_CommitInsert: { // NOTE(oleh): This instruction
+                                               // has no operands!
         U32 table_ip = operands_of_CommitInsert(&query->untyped, i);
         DBTable *table = ctx->fetch_table(table_ip);
         ctx->commit_insert(table);
         break;
     }
     case IRInstructionOperator_UpdateColumn: {
-        Triple<U32, U32, StringView> operands = operands_of_UpdateColumn(&query->untyped, i);
+        Triple<U32, U32, StringView> operands =
+                operands_of_UpdateColumn(&query->untyped, i);
 
         DBTable *table = ctx->fetch_table(operands.op1);
 
@@ -208,7 +220,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         ctx->update_column(table, column_name, column_value);
         break;
     }
-    case IRInstructionOperator_CommitUpdate: { // NOTE(oleh): This instruction has no operands!
+    case IRInstructionOperator_CommitUpdate: { // NOTE(oleh): This instruction
+                                               // has no operands!
         ctx->commit_update();
         break;
     }
@@ -221,7 +234,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_CreateDatabase: {
-        StringView database_name = operands_of_CreateDatabase(&query->untyped, i);
+        StringView database_name =
+                operands_of_CreateDatabase(&query->untyped, i);
         conn->db_pool->create_db(database_name);
         break;
     }
@@ -256,8 +270,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
 
         DBDescriptor *prev_db = nullptr;
         DBDescriptor *db = conn->db_pool->db_descriptors;
-        // NOTE(oleh): No databases exist, signal an error. Or should this have been caught by
-        // semantic analysis?
+        // NOTE(oleh): No databases exist, signal an error. Or should this have
+        // been caught by semantic analysis?
         if (db == nullptr) OK_TODO();
 
         while (db != nullptr) {
@@ -293,7 +307,8 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
         break;
     }
     case IRInstructionOperator_Call: {
-        Triple<String, StringView, S64> operands = operands_of_Call(&query->untyped, i);
+        Triple<String, StringView, S64> operands =
+                operands_of_Call(&query->untyped, i);
         ok::StringView var_name = operands.op1.view();
 
         DBValue *return_value = ctx->call(operands.op2, (U64) operands.op3);
@@ -304,36 +319,37 @@ static void execute_instruction(TypedCompiledQuery *query, UZ i, QueryExecutionC
     }
 }
 
-template <typename T>
-DBValue *cpp_to_db_value(ok::Allocator *, const T&) = delete;
+template<typename T>
+DBValue *cpp_to_db_value(ok::Allocator *, const T &) = delete;
 
-template <>
-DBValue *cpp_to_db_value<ImageChunk>(ok::Allocator *allocator, const ImageChunk& image_chunk) {
+template<>
+DBValue *cpp_to_db_value<ImageChunk>(ok::Allocator *allocator,
+                                     const ImageChunk &image_chunk) {
     return new (allocator) ImageDataDBValue{
-        image_chunk.width,
-        image_chunk.height,
-        image_chunk.data,
-        image_chunk.pixel_format,
+            image_chunk.width,
+            image_chunk.height,
+            image_chunk.data,
+            image_chunk.pixel_format,
     };
 }
 
-template <typename... Args>
+template<typename... Args>
 consteval UZ args_count() {
     return sizeof...(Args);
 }
 
-template <typename T>
+template<typename T>
 T extract(Allocator *allocator, DBValue *) = delete;
 
-template <UZ Idx, typename T>
+template<UZ Idx, typename T>
 T extract(Allocator *allocator, Slice<DBValue *> values) {
     return extract<T>(allocator, values[Idx]);
 }
 
-template <>
+template<>
 U32 extract<U32>(Allocator *allocator, DBValue *db_value) {
     Value value = poll(allocator, db_value).get();
-    OK_ASSERT(value.type() == Value::Type::INT);
+    OK_ASSERT(value.type() == Value::TypeKind::INT);
 
     S64 i = value.as_int();
 
@@ -343,57 +359,39 @@ U32 extract<U32>(Allocator *allocator, DBValue *db_value) {
     return static_cast<U32>(i);
 }
 
-template <>
+template<>
 StringView extract<StringView>(Allocator *allocator, DBValue *db_value) {
     Value value = poll(allocator, db_value).get();
 
-    if (value.type() == Value::Type::STRING) {
+    if (value.type() == Value::TypeKind::STRING) {
         const FixedString *s = value.as_string_ptr();
         return s->view();
-    } else if (value.type() == Value::Type::BIG_STRING) {
+    } else if (value.type() == Value::TypeKind::BIG_STRING) {
         return value.as_big_string()->view();
     } else {
         OK_PANIC("value was expected to be of a string type");
     }
 }
 
-template <UZ... Xs>
-struct Seq {};
-
-template <UZ Counter, UZ Max, UZ... Ints>
-struct SeqLoop {
-    using Type = typename SeqLoop<Counter + 1, Max, Ints..., Counter>::Type;
-};
-
-template <UZ Max, UZ... Ints>
-struct SeqLoop<Max, Max, Ints...> {
-    using Type = Seq<Ints...>;
-};
-
-template <typename... args>
-using MakeSeq = typename SeqLoop<0, sizeof...(args)>::Type;
-
-template <typename Return, typename... Args, UZ... I>
-Result<Return, ErrorWithSourceLocation> call_impl(SourceLocation location,
-                                                  ok::Allocator *allocator,
-                                                  XMDB_BUILTIN_FUNCTION_SIG_NAME(fn_ptr, Return, Args...),
-                                                  ok::Array<DBValue *, sizeof...(Args)> raw_args,
-                                                  Seq<I...>) {
+template<typename Return, typename... Args, UZ... I>
+Result<Return, ErrorWithSourceLocation>
+call_impl(SourceLocation location, ok::Allocator *allocator,
+          XMDB_BUILTIN_FUNCTION_SIG_NAME(fn_ptr, Return, Args...),
+          ok::Array<DBValue *, sizeof...(Args)> raw_args, Seq<I...>) {
     Slice<DBValue *> raw_args_slice = raw_args.slice();
-    return fn_ptr(location, allocator, extract<I, Args>(allocator, raw_args_slice)...);
+    return fn_ptr(location, allocator,
+                  extract<I, Args>(allocator, raw_args_slice)...);
 }
 
-template <typename Return, typename... Args>
-Result<Return, ErrorWithSourceLocation> call(SourceLocation location,
-                                             ok::Allocator *allocator,
-                                             XMDB_BUILTIN_FUNCTION_SIG_NAME(fn_ptr, Return, Args...),
-                                             ok::Array<DBValue *, sizeof...(Args)> raw_args) {
+template<typename Return, typename... Args>
+Result<Return, ErrorWithSourceLocation>
+call(SourceLocation location, ok::Allocator *allocator,
+     XMDB_BUILTIN_FUNCTION_SIG_NAME(fn_ptr, Return, Args...),
+     ok::Array<DBValue *, sizeof...(Args)> raw_args) {
     return call_impl(location, allocator, fn_ptr, raw_args, MakeSeq<Args...>{});
 }
 
-static void fill_column(DBRecord *record,
-                        DBTable *table,
-                        UZ column_index,
+static void fill_column(DBRecord *record, DBTable *table, UZ column_index,
                         Value column_value) {
     TableLayout table_layout = table->layout();
 
@@ -405,7 +403,7 @@ static void fill_column(DBRecord *record,
     OK_VERIFY(column_layout.offset + column_layout.size <= record->buffer_size);
 
     switch (column_value.type()) {
-    case Value::Type::INT: {
+    case Value::TypeKind::INT: {
         S64 i = column_value.as_int();
         OK_VERIFY(sizeof(i) == column_layout.size);
 
@@ -418,12 +416,12 @@ static void fill_column(DBRecord *record,
         }
 
         if (column_index == table_layout.primary_key_index) {
-            record->primary_key_value = (U64)i;
+            record->primary_key_value = (U64) i;
         }
 
         break;
     }
-    case Value::Type::BOOL: {
+    case Value::TypeKind::BOOL: {
         bool b = column_value.as_bool();
         OK_VERIFY(sizeof(b) == 1);
         OK_VERIFY(sizeof(b) == column_layout.size);
@@ -431,22 +429,24 @@ static void fill_column(DBRecord *record,
         record->buffer[column_layout.offset] = b;
         break;
     }
-    case Value::Type::STRING: {
+    case Value::TypeKind::STRING: {
         FixedString fs = column_value.as_string();
 
         OK_VERIFY(sizeof(fs) == column_layout.size);
 
-        memcpy(&record->buffer[column_layout.offset], reinterpret_cast<U8 *>(&fs), sizeof(fs));
+        memcpy(&record->buffer[column_layout.offset],
+               reinterpret_cast<U8 *>(&fs), sizeof(fs));
 
         break;
     }
-    case Value::Type::IMAGE_CHUNK: {
+    case Value::TypeKind::IMAGE_CHUNK: {
         ImageChunk *input_chunk = column_value.as_chunk();
 
         if (input_chunk->x != 0) OK_TODO_MSG("Non-zero chunk x");
         if (input_chunk->y != 0) OK_TODO_MSG("Non-zero chunk y");
 
-        if (input_chunk->data.count > MAX_DISK_IMAGE_CHUNK_DATA_SIZE) OK_TODO_MSG("Image too big");
+        if (input_chunk->data.count > MAX_DISK_IMAGE_CHUNK_DATA_SIZE)
+            OK_TODO_MSG("Image too big");
 
         ok::Slice<ColumnAttribute> attrs = table->column_attributes();
         ColumnAttribute *attr = &attrs[column_index];
@@ -458,31 +458,37 @@ static void fill_column(DBRecord *record,
         U64 new_chunk_index = image_state->header.chunks_count;
 
         DiskImageChunk chunk = {
-            .x = input_chunk->x,
-            .y = input_chunk->y,
-            .width = input_chunk->width,
-            .height = input_chunk->height,
+                .x = input_chunk->x,
+                .y = input_chunk->y,
+                .width = input_chunk->width,
+                .height = input_chunk->height,
         };
 
-        image_state->file.seek_to(IMAGE_COLUMN_STATE_HEADER_SIZE + MAX_DISK_IMAGE_CHUNK_SIZE * new_chunk_index);
+        image_state->file.seek_to(IMAGE_COLUMN_STATE_HEADER_SIZE +
+                                  MAX_DISK_IMAGE_CHUNK_SIZE * new_chunk_index);
 
         UZ n_written = 0;
-        // @Perf I'm not sure if it's better to do 2 writes of header and data or memcpy potentially 64MiB pixel data.
-        // Need to benchmark this or choose the strategy dynamically.
-        ok::Optional<ok::File::WriteError> err = image_state->file.write(reinterpret_cast<U8 *>(&chunk), sizeof(chunk), &n_written);
+        // @Perf I'm not sure if it's better to do 2 writes of header and data
+        // or memcpy potentially 64MiB pixel data. Need to benchmark this or
+        // choose the strategy dynamically.
+        ok::Optional<ok::File::WriteError> err = image_state->file.write(
+                reinterpret_cast<U8 *>(&chunk), sizeof(chunk), &n_written);
         OK_VERIFY(!err);
         OK_VERIFY(n_written == sizeof(chunk));
 
-        // NOTE(oleh): Need to seek manually here, since the 'write' method seeks back to the original offset.
+        // NOTE(oleh): Need to seek manually here, since the 'write' method
+        // seeks back to the original offset.
         image_state->file.seek_to(image_state->file.offset + sizeof(chunk));
 
-        err = image_state->file.write(input_chunk->data.items, input_chunk->data.count, &n_written);
+        err = image_state->file.write(input_chunk->data.items,
+                                      input_chunk->data.count, &n_written);
         OK_VERIFY(!err);
         OK_VERIFY(n_written == input_chunk->data.count);
 
         if (input_chunk->data.count < MAX_DISK_IMAGE_CHUNK_DATA_SIZE) {
-            ok::Optional<ok::File::IOError> err =
-                image_state->file.truncate(IMAGE_COLUMN_STATE_HEADER_SIZE + MAX_DISK_IMAGE_CHUNK_SIZE * (new_chunk_index + 1));
+            ok::Optional<ok::File::IOError> err = image_state->file.truncate(
+                    IMAGE_COLUMN_STATE_HEADER_SIZE +
+                    MAX_DISK_IMAGE_CHUNK_SIZE * (new_chunk_index + 1));
             OK_VERIFY(!err);
         }
 
@@ -490,18 +496,20 @@ static void fill_column(DBRecord *record,
 
         OK_VERIFY(image_state_sync(image_state));
 
-        OK_VERIFY(table->columns_types()[column_index] == SQL::ColumnType::PNG);
+        OK_VERIFY(table->columns_types()[column_index] == SQL::ColumnTypeKind::PNG);
 
         Png png = {
-            .header = {
-                .width = input_chunk->width,
-                .height = input_chunk->height,
-            },
-            .format = input_chunk->pixel_format,
-            .indices = {
-                .count = 1,
-                .items = {(U32) new_chunk_index},
-            },
+                .header =
+                        {
+                                .width = input_chunk->width,
+                                .height = input_chunk->height,
+                        },
+                .format = input_chunk->pixel_format,
+                .indices =
+                        {
+                                .count = 1,
+                                .items = {(U32) new_chunk_index},
+                        },
         };
 
         OK_VERIFY(sizeof(png) == column_layout.size);
@@ -510,18 +518,17 @@ static void fill_column(DBRecord *record,
 
         break;
     }
-    case Value::Type::BIG_STRING: {
+    case Value::TypeKind::BIG_STRING: {
         OK_UNREACHABLE();
     }
     }
 }
 
-// TODO(oleh): This should depend on the size of a single record for a given table, since we don't
-// want to exceed some given memory usage quota.
+// TODO(oleh): This should depend on the size of a single record for a given
+// table, since we don't want to exceed some given memory usage quota.
 constexpr UZ DB_RECORD_BUFFER_CAPACITY = 32;
 
-static void flush_buffer(QueryExecutionContext *ctx,
-                         DBTable *table,
+static void flush_buffer(QueryExecutionContext *ctx, DBTable *table,
                          ok::Slice<DBRecord> record_buffer) {
     OK_UNUSED(ctx);
 
@@ -535,7 +542,8 @@ static void flush_buffer(QueryExecutionContext *ctx,
 
     UZ n_written = 0;
 
-    // TODO(oleh): Instead of doing a write for each record, coalesce them as much as possible.
+    // TODO(oleh): Instead of doing a write for each record, coalesce them as
+    // much as possible.
     for (UZ i = 0; i < record_buffer.count; ++i) {
         n_written = 0;
 
@@ -543,9 +551,11 @@ static void flush_buffer(QueryExecutionContext *ctx,
         U64 key = record.primary_key_value;
         table_index->insert(key);
 
-        state->file.seek_to(DB_STATE_HEADER_LENGTH + record_size * (i + state->header.record_count));
+        state->file.seek_to(DB_STATE_HEADER_LENGTH +
+                            record_size * (i + state->header.record_count));
 
-        ok::Optional<ok::File::WriteError> write_err = state->file.write(reinterpret_cast<U8 *>(record.buffer), record_size, &n_written);
+        ok::Optional<ok::File::WriteError> write_err = state->file.write(
+                reinterpret_cast<U8 *>(record.buffer), record_size, &n_written);
         OK_VERIFY(!write_err);
         OK_VERIFY(record_size == n_written);
     }
@@ -554,17 +564,22 @@ static void flush_buffer(QueryExecutionContext *ctx,
     OK_VERIFY(db_state_sync(state));
 }
 
-static void run_single_node(QueryExecutionContext *ctx, QueryGraph::Node *node) {
+static void run_single_node(QueryExecutionContext *ctx,
+                            QueryGraph::Node *node) {
     switch (node->type()) {
-    case QueryGraph::Node::Type::ALTER_USER: {
-        QueryGraph::AlterUserNode *alter_node = static_cast<QueryGraph::AlterUserNode *>(node);
+    case QueryGraph::Node::TypeKind::ALTER_USER: {
+        QueryGraph::AlterUserNode *alter_node =
+                static_cast<QueryGraph::AlterUserNode *>(node);
 
         ok::StringView user_name = alter_node->user_name();
 
         ok::Optional<DBUser *> user_opt = ctx->current_db->find_user(user_name);
 
         if (!user_opt) {
-            XMDB_FAIL_FMT(ctx, "Could not find requested user with name '" OK_SV_FMT "'", OK_SV_ARG(user_name));
+            XMDB_FAIL_FMT(ctx,
+                          "Could not find requested user with name '" OK_SV_FMT
+                          "'",
+                          OK_SV_ARG(user_name));
         }
 
         DBUser *user = user_opt.get();
@@ -572,7 +587,8 @@ static void run_single_node(QueryExecutionContext *ctx, QueryGraph::Node *node) 
         switch (alter_node->property()) {
         case QueryGraph::AlterUserNode::Property::PASSWORD: {
             DBValue *password_db_value = alter_node->property_value();
-            DBTableStream password_value_stream = DBTableStream::from_value(ctx->allocator, password_db_value);
+            DBTableStream password_value_stream = DBTableStream::from_value(
+                    ctx->allocator, password_db_value);
 
             Value password_value = password_value_stream.next().get();
             FixedString new_password = password_value.as_string();
@@ -586,7 +602,7 @@ static void run_single_node(QueryExecutionContext *ctx, QueryGraph::Node *node) 
 
         break;
     }
-    case QueryGraph::Node::Type::INSERT: {
+    case QueryGraph::Node::TypeKind::INSERT: {
         auto *insert_node = static_cast<QueryGraph::InsertNode *>(node);
 
         DBTable *table = insert_node->table();
@@ -597,18 +613,27 @@ static void run_single_node(QueryExecutionContext *ctx, QueryGraph::Node *node) 
         if (table->flags() & DBTable::F_PERSIST) {
             TableLayout table_layout = table->layout();
 
-            DBRecord *records_items = ctx->allocator->alloc<DBRecord>(DB_RECORD_BUFFER_CAPACITY);
-            Slice<DBRecord> records_buffer = {records_items, DB_RECORD_BUFFER_CAPACITY};
+            DBRecord *records_items =
+                    ctx->allocator->alloc<DBRecord>(DB_RECORD_BUFFER_CAPACITY);
+            Slice<DBRecord> records_buffer = {records_items,
+                                              DB_RECORD_BUFFER_CAPACITY};
             UZ records_buffer_count = 0;
 
             for (UZ row_index = 0; row_index < rows_count; ++row_index) {
-                DBRecord record = db_record_create(ctx->allocator, table_layout);
+                DBRecord record =
+                        db_record_create(ctx->allocator, table_layout);
 
-                for (UZ column_index = 0; column_index < insert_column_names.count; ++column_index) {
-                    DBValue *column_db_value = insert_column_values[row_index * insert_column_names.count + column_index];
-                    ok::Optional<Value> column_value = poll(ctx->allocator, column_db_value);
+                for (UZ column_index = 0;
+                     column_index < insert_column_names.count; ++column_index) {
+                    DBValue *column_db_value =
+                            insert_column_values[row_index * insert_column_names
+                                                                     .count +
+                                                 column_index];
+                    ok::Optional<Value> column_value =
+                            poll(ctx->allocator, column_db_value);
                     OK_VERIFY(column_value);
-                    fill_column(&record, table, column_index, column_value.get());
+                    fill_column(&record, table, column_index,
+                                column_value.get());
                 }
 
                 if (records_buffer_count >= records_buffer.count) {
@@ -620,27 +645,37 @@ static void run_single_node(QueryExecutionContext *ctx, QueryGraph::Node *node) 
                 }
             }
 
-            flush_buffer(ctx, table, records_buffer.slice(0, records_buffer_count));
+            flush_buffer(ctx, table,
+                         records_buffer.slice(0, records_buffer_count));
         } else {
             OK_TODO();
 #if OLD_CODE
-            Slice<DBValue *> table_columns_values = table->proxy_column_values();
+            Slice<DBValue *> table_columns_values =
+                    table->proxy_column_values();
 
             for (UZ row_idx = 0; row_idx < rows.count; ++row_idx) {
-                UZ columns_to_insert_count = rows_to_insert_columns_count[row_idx];
-                StringView *columns_to_insert_names = rows_to_insert_columns_names[row_idx];
-                DBValue **columns_to_insert_values = rows_to_insert_columns_values[row_idx];
+                UZ columns_to_insert_count =
+                        rows_to_insert_columns_count[row_idx];
+                StringView *columns_to_insert_names =
+                        rows_to_insert_columns_names[row_idx];
+                DBValue **columns_to_insert_values =
+                        rows_to_insert_columns_values[row_idx];
 
                 for (UZ column_to_insert_idx = 0;
                      column_to_insert_idx < columns_to_insert_count;
                      ++column_to_insert_idx) {
-                    StringView column_name = columns_to_insert_names[column_to_insert_idx];
-                    for (UZ column_idx = 0; column_idx < table->columns_count(); ++column_idx) {
-                        if (table->columns_names()[column_idx] != column_name) continue;
+                    StringView column_name =
+                            columns_to_insert_names[column_to_insert_idx];
+                    for (UZ column_idx = 0; column_idx < table->columns_count();
+                         ++column_idx) {
+                        if (table->columns_names()[column_idx] != column_name)
+                            continue;
 
                         DBValue *old_value = table_columns_values[column_idx];
-                        DBValue *value_to_insert = columns_to_insert_values[column_idx];
-                        DBValue *new_value = new (allocator) ConcatDBValue{old_value, value_to_insert};
+                        DBValue *value_to_insert =
+                                columns_to_insert_values[column_idx];
+                        DBValue *new_value = new (allocator)
+                                ConcatDBValue{old_value, value_to_insert};
 
                         table_columns_values[column_idx] = new_value;
                         break;
@@ -654,37 +689,46 @@ static void run_single_node(QueryExecutionContext *ctx, QueryGraph::Node *node) 
 
         break;
     }
-    case QueryGraph::Node::Type::CALL: {
+    case QueryGraph::Node::TypeKind::CALL: {
         auto *call_node = static_cast<QueryGraph::CallNode *>(node);
         StringView fn_name = call_node->fn_name();
         Slice<DBValue *> call_args = call_node->args();
 
-#define X(name, ret, ...) do {                                          \
-            if (fn_name == StringView{#name}) {                         \
-                void *raw_ptr = ctx->static_storage->builtin_functions.get(StringView{#name}).get(); \
-                auto fn_ptr = reinterpret_cast<XMDB_BUILTIN_FUNCTION_SIG(ret, __VA_ARGS__)>(raw_ptr); \
-                ok::Array<DBValue *, args_count<__VA_ARGS__>()> args_array{}; \
-                OK_VERIFY(call_args.count == args_array.get_count());   \
-                for (UZ i = 0; i < call_args.count; ++i) {              \
-                    args_array.items[i] = call_args[i];                 \
-                }                                                       \
-                XMDB_FIXME("Propagate source location to built-in functions"); \
-                Result<ret, ErrorWithSourceLocation> call_result = call<ret, __VA_ARGS__>({}, ctx->allocator, fn_ptr, args_array); \
-                if (!call_result.ok()) {                                \
-                    ErrorWithSourceLocation err = call_result.error();  \
-                    ok::String error_message = SQL::format_error(ok::temp_allocator(), err.location, err.message.view()); \
-                    XMDB_FAIL_FMT(ctx, "Failed to call builtin function '%s': %s", \
-                                  #name,                             \
-                                  error_message.cstr());                \
-                } else {                                                \
-                    ret builtin_result = call_result.unwrap();          \
-                    DBValue *builtin_value_result = cpp_to_db_value(ctx->allocator, builtin_result); \
-                    DelayedDBValue *call_node_return_value = call_node->return_value(); \
-                    call_node_return_value->set(builtin_value_result);  \
-                }                                                       \
-                goto success;                                           \
-            }                                                           \
-        } while (false);
+#define X(name, ret, ...)                                                      \
+    do {                                                                       \
+        if (fn_name == StringView{#name}) {                                    \
+            void *raw_ptr = ctx->static_storage->builtin_functions             \
+                                    .get(StringView{#name})                    \
+                                    .get();                                    \
+            auto fn_ptr = reinterpret_cast<XMDB_BUILTIN_FUNCTION_SIG(          \
+                    ret, __VA_ARGS__)>(raw_ptr);                               \
+            ok::Array<DBValue *, args_count<__VA_ARGS__>()> args_array{};      \
+            OK_VERIFY(call_args.count == args_array.get_count());              \
+            for (UZ i = 0; i < call_args.count; ++i) {                         \
+                args_array.items[i] = call_args[i];                            \
+            }                                                                  \
+            XMDB_FIXME("Propagate source location to built-in functions");     \
+            Result<ret, ErrorWithSourceLocation> call_result =                 \
+                    call<ret, __VA_ARGS__>({}, ctx->allocator, fn_ptr,         \
+                                           args_array);                        \
+            if (!call_result.ok()) {                                           \
+                ErrorWithSourceLocation err = call_result.error();             \
+                ok::String error_message =                                     \
+                        SQL::format_error(ok::temp_allocator(), err.location,  \
+                                          err.message.view());                 \
+                XMDB_FAIL_FMT(ctx, "Failed to call builtin function '%s': %s", \
+                              #name, error_message.cstr());                    \
+            } else {                                                           \
+                ret builtin_result = call_result.unwrap();                     \
+                DBValue *builtin_value_result =                                \
+                        cpp_to_db_value(ctx->allocator, builtin_result);       \
+                DelayedDBValue *call_node_return_value =                       \
+                        call_node->return_value();                             \
+                call_node_return_value->set(builtin_value_result);             \
+            }                                                                  \
+            goto success;                                                      \
+        }                                                                      \
+    } while (false);
 
         XMDB_ENUM_BUILTIN_FUNCTIONS
 
@@ -692,10 +736,10 @@ static void run_single_node(QueryExecutionContext *ctx, QueryGraph::Node *node) 
 
         OK_TODO_MSG("User-defined function");
 
-success:
+    success:
         break;
     }
-    case QueryGraph::Node::Type::EMIT_QUERY: {
+    case QueryGraph::Node::TypeKind::EMIT_QUERY: {
         auto *emit_node = static_cast<QueryGraph::EmitQueryNode *>(node);
 
         Slice<DBTable *> queried_tables = emit_node->queried_tables();
@@ -717,7 +761,7 @@ success:
 
         break;
     }
-    case QueryGraph::Node::Type::DELETE_TABLE: {
+    case QueryGraph::Node::TypeKind::DELETE_TABLE: {
         auto *delete_node = static_cast<QueryGraph::DeleteTableNode *>(node);
 
         DBTable *table = delete_node->table();
@@ -741,14 +785,13 @@ success:
 
         break;
     }
-    case QueryGraph::Node::Type::READ:
-        OK_TODO_MSG("READ");
-    case QueryGraph::Node::Type::WRITE:
-        OK_TODO_MSG("WRITE");
-    case QueryGraph::Node::Type::ATOMIC: {
+    case QueryGraph::Node::TypeKind::READ:   OK_TODO_MSG("READ");
+    case QueryGraph::Node::TypeKind::WRITE:  OK_TODO_MSG("WRITE");
+    case QueryGraph::Node::TypeKind::ATOMIC: {
         XMDB_FIXME("Atomic nodes are not atomic at all currently");
 
-        QueryGraph::AtomicNode *atomic_node = static_cast<QueryGraph::AtomicNode *>(node);
+        QueryGraph::AtomicNode *atomic_node =
+                static_cast<QueryGraph::AtomicNode *>(node);
 
         ok::Slice<QueryGraph::Node *> child_nodes = atomic_node->nodes();
 
@@ -759,7 +802,7 @@ success:
 
         break;
     }
-    case QueryGraph::Node::Type::WRITE_COLUMN: {
+    case QueryGraph::Node::TypeKind::WRITE_COLUMN: {
         auto *wc_node = static_cast<QueryGraph::WriteColumnNode *>(node);
         DBTable *table = wc_node->table();
         UZ col_idx = wc_node->idx();
@@ -770,7 +813,8 @@ success:
         ColumnLayout col = layout.columns[col_idx];
         UZ record_size = table_record_size(layout);
 
-        DBTableStream col_stream = DBTableStream::from_value(ctx->allocator, col_value);
+        DBTableStream col_stream =
+                DBTableStream::from_value(ctx->allocator, col_value);
 
         UZ rows_count = table->rows_count();
 
@@ -782,10 +826,12 @@ success:
 
             Value val = val_opt.get();
             fill_column(&record, table, col_idx, val);
-            state->file.seek_to(DB_STATE_HEADER_LENGTH + record_size * row_idx + col.offset);
+            state->file.seek_to(DB_STATE_HEADER_LENGTH + record_size * row_idx +
+                                col.offset);
 
             UZ n_written = 0;
-            ok::Optional<ok::File::WriteError> err = state->file.write(record.buffer + col.offset, col.size, &n_written);
+            ok::Optional<ok::File::WriteError> err = state->file.write(
+                    record.buffer + col.offset, col.size, &n_written);
             OK_VERIFY(!err);
             OK_VERIFY(n_written == col.size);
         }
@@ -801,7 +847,8 @@ void DBConnection::execute(TypedCompiledQuery *query, QueryResults *results) {
 
     ok::Optional<QueryGraph::Node *> cur_node_opt{};
 
-    QueryExecutionContext *ctx = db_pool->rent_empty_execution_context(db, user);
+    QueryExecutionContext *ctx =
+            db_pool->rent_empty_execution_context(db, user);
 
     jmp_buf buf;
     int ret = setjmp(buf);

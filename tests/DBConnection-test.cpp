@@ -40,8 +40,8 @@ TEST(DBConnection, execute_create_and_select_on_empty_table) {
     ASSERT_EQ(results_table->columns_names()[0], "column1"_sv);
     ASSERT_EQ(results_table->columns_names()[1], "column2"_sv);
 
-    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnType::INTEGER);
-    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnType::TEXT);
+    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnTypeKind::INTEGER);
+    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnTypeKind::TEXT);
 }
 
 TEST(DBConnection, select_empty_png_column) {
@@ -81,7 +81,7 @@ TEST(DBConnection, select_empty_png_column) {
 
     Value val = val_opt.get();
 
-    ASSERT_EQ(val.type(), Value::Type::IMAGE_CHUNK);
+    ASSERT_EQ(val.type(), Value::TypeKind::IMAGE_CHUNK);
 
     ImageChunk *image_chunk = val.as_chunk();
 
@@ -145,8 +145,8 @@ TEST(DBConnection, execute_create_insert_and_select_on_table_with_one_row) {
     ASSERT_EQ(results_table->columns_names()[0], "column1"_sv);
     ASSERT_EQ(results_table->columns_names()[1], "column2"_sv);
 
-    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnType::INTEGER);
-    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnType::TEXT);
+    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnTypeKind::INTEGER);
+    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnTypeKind::TEXT);
 
     DBTableOutlet results_outlet{results_table};
 
@@ -155,7 +155,7 @@ TEST(DBConnection, execute_create_insert_and_select_on_table_with_one_row) {
     ok::Optional<Value> next_value = column1_value.next();
 
     ASSERT_TRUE(next_value);
-    ASSERT_EQ(next_value.get().type(), Value::Type::INT);
+    ASSERT_EQ(next_value.get().type(), Value::TypeKind::INT);
     ASSERT_EQ(next_value.get().as_int(), 1);
 
     ASSERT_FALSE(column1_value.next());
@@ -165,7 +165,7 @@ TEST(DBConnection, execute_create_insert_and_select_on_table_with_one_row) {
     next_value = column2_value.next();
 
     ASSERT_TRUE(next_value);
-    ASSERT_EQ(next_value.get().type(), Value::Type::STRING);
+    ASSERT_EQ(next_value.get().type(), Value::TypeKind::STRING);
 
     FixedString val_fs = next_value.get().as_string();
     ok::StringView val = val_fs.view();
@@ -207,8 +207,8 @@ TEST(DBConnection, execute_create_insert_update_and_select_on_table_with_one_row
     ASSERT_EQ(results_table->columns_names()[0], "column1"_sv);
     ASSERT_EQ(results_table->columns_names()[1], "column2"_sv);
 
-    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnType::INTEGER);
-    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnType::TEXT);
+    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnTypeKind::INTEGER);
+    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnTypeKind::TEXT);
 
     DBTableOutlet results_outlet{results_table};
 
@@ -218,7 +218,7 @@ TEST(DBConnection, execute_create_insert_update_and_select_on_table_with_one_row
     ok::Optional<Value> val1 = column1_stream.next();
 
     ASSERT_TRUE(val1);
-    ASSERT_EQ(val1.get().type(), Value::Type::INT);
+    ASSERT_EQ(val1.get().type(), Value::TypeKind::INT);
     ASSERT_EQ(val1.get().as_int(), 2);
 
     ASSERT_FALSE(column1_stream.next());
@@ -229,7 +229,7 @@ TEST(DBConnection, execute_create_insert_update_and_select_on_table_with_one_row
 
     FixedString val2_fs = val2.get().as_string();
 
-    ASSERT_EQ(val2.get().type(), Value::Type::STRING);
+    ASSERT_EQ(val2.get().type(), Value::TypeKind::STRING);
     ASSERT_EQ(val2_fs, "2"_sv);
 
     ASSERT_FALSE(column2_stream.next());
@@ -268,8 +268,8 @@ TEST(DBConnection, execute_create_insert_delete_and_select_on_table_with_one_row
     ASSERT_EQ(results_table->columns_names()[0], "column1"_sv);
     ASSERT_EQ(results_table->columns_names()[1], "column2"_sv);
 
-    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnType::INTEGER);
-    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnType::TEXT);
+    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnTypeKind::INTEGER);
+    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnTypeKind::TEXT);
 
     DBTableOutlet outlet{results_table};
 
@@ -318,8 +318,8 @@ TEST(DBConnection, create_new_db_and_execute_create_insert_and_select_on_table_w
     ASSERT_EQ(results_table->columns_names()[0], "column1"_sv);
     ASSERT_EQ(results_table->columns_names()[1], "column2"_sv);
 
-    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnType::INTEGER);
-    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnType::TEXT);
+    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnTypeKind::INTEGER);
+    ASSERT_EQ(results_table->columns_types()[1], SQL::ColumnTypeKind::TEXT);
 
     DBTableOutlet outlet{results_table};
 
@@ -331,7 +331,7 @@ TEST(DBConnection, create_new_db_and_execute_create_insert_and_select_on_table_w
 
     ASSERT_TRUE(val1);
 
-    ASSERT_EQ(val1.get().type(), Value::Type::INT);
+    ASSERT_EQ(val1.get().type(), Value::TypeKind::INT);
     ASSERT_EQ(val1.get().as_int(), 1);
 
     ASSERT_FALSE(column1_stream.next());
@@ -340,7 +340,7 @@ TEST(DBConnection, create_new_db_and_execute_create_insert_and_select_on_table_w
 
     FixedString val2_fs = val2.get().as_string();
 
-    ASSERT_EQ(val2.get().type(), Value::Type::STRING);
+    ASSERT_EQ(val2.get().type(), Value::TypeKind::STRING);
     ASSERT_EQ(val2_fs, "1"_sv);
 
     ASSERT_FALSE(column2_stream.next());
@@ -375,21 +375,21 @@ TEST(DBConnection, insert_and_select_multiple_rows) {
     ASSERT_TRUE(val_opt.has_value());
 
     Value val = val_opt.get();
-    ASSERT_EQ(val.type(), Value::Type::INT);
+    ASSERT_EQ(val.type(), Value::TypeKind::INT);
     ASSERT_EQ(val.as_int(), 1);
 
     val_opt = stream.next();
     ASSERT_TRUE(val_opt.has_value());
 
     val = val_opt.get();
-    ASSERT_EQ(val.type(), Value::Type::INT);
+    ASSERT_EQ(val.type(), Value::TypeKind::INT);
     ASSERT_EQ(val.as_int(), 2);
 
     val_opt = stream.next();
     ASSERT_TRUE(val_opt.has_value());
 
     val = val_opt.get();
-    ASSERT_EQ(val.type(), Value::Type::INT);
+    ASSERT_EQ(val.type(), Value::TypeKind::INT);
     ASSERT_EQ(val.as_int(), 3);
 
     ASSERT_FALSE(stream.next());
@@ -513,7 +513,7 @@ TEST(DBConnection, execute_multiple_queries_with_the_same_connection) {
     ASSERT_EQ(results_table->columns_count(), 1);
 
     ASSERT_EQ(results_table->columns_names()[0], "column1"_sv);
-    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnType::INTEGER);
+    ASSERT_EQ(results_table->columns_types()[0], SQL::ColumnTypeKind::INTEGER);
 
     DBTableOutlet outlet{results_table};
     DBTableStream stream = outlet.column_stream(&arena, 0);

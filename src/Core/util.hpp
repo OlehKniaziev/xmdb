@@ -2,14 +2,17 @@
 
 #include "SourceLocation.hpp"
 #include "ok.hpp"
+#include "meta.hpp"
+
+#include <new>
 
 #if !defined(OK_NO_STDLIB)
 #include <common.h>
 #endif // !OK_NO_STDLIB
 
-#define TRY(x)                                                                                                          \
-    do {                                                                                                                \
-        if (!(x)) return {};                                                                                            \
+#define TRY(x)                                                                 \
+    do {                                                                       \
+        if (!(x)) return {};                                                   \
     } while (0)
 
 namespace xmdb {
@@ -25,8 +28,9 @@ void dief(const char *fmt, ...) OK_ATTRIBUTE_PRINTF(1, 2);
  * @brief Represents an error message paired with its source location.
  */
 struct ErrorWithSourceLocation {
-    ok::String message;       ///< The error message.
-    SourceLocation location; ///< The location in the source code where the error occurred.
+    ok::String message; ///< The error message.
+    SourceLocation location; ///< The location in the source code where the
+                             ///< error occurred.
 };
 
 /**
@@ -43,7 +47,31 @@ ok::String to_hex_string(ok::Allocator *allocator, ok::Slice<U8> bytes);
  * @param sv The hexadecimal string.
  * @return An optional slice of bytes if conversion succeeded.
  */
-ok::Optional<ok::Slice<U8>> from_hex_string(ok::Allocator *allocator, ok::StringView sv);
+ok::Optional<ok::Slice<U8>> from_hex_string(ok::Allocator *allocator,
+                                            ok::StringView sv);
+
+/**
+ * @brief A utility class for implementing the 'defer' pattern.
+ */
+template<typename F>
+class [[nodiscard]] ScopeGuard {
+public:
+    ScopeGuard(F f) : m_f{f} {
+    }
+
+    template<typename T>
+    ScopeGuard(const ScopeGuard<T> &other) = delete;
+
+    template<typename T>
+    ScopeGuard &operator=(const ScopeGuard<T> &other) = delete;
+
+    ~ScopeGuard() {
+        m_f();
+    }
+
+private:
+    F m_f;
+};
 
 #if !defined(OK_NO_STDLIB)
 /**
@@ -54,7 +82,8 @@ struct WebArenaAllocator : public ok::Allocator {
      * @brief Constructs a new WebArenaAllocator.
      * @param impl Pointer to the web_arena implementation.
      */
-    explicit WebArenaAllocator(web_arena *impl) : impl{impl} {}
+    explicit WebArenaAllocator(web_arena *impl) : impl{impl} {
+    }
 
     void *raw_alloc(UZ size) override {
         return WebArenaPush(impl, size);
@@ -92,4 +121,106 @@ struct MallocAllocator : public ok::Allocator {
 };
 
 #endif // !OK_NO_STDLIB
+
+template<typename T>
+static inline auto zero_value() -> T {
+    static constexpr U8 zeroes[sizeof(T)] = {};
+    return *reinterpret_cast<const T *>(zeroes);
+}
+
+template<typename T>
+struct UnionBase {
+    explicit UnionBase(const T &val) : value{val} {
+    }
+
+    UnionBase() : value{zero_value<T>()} {
+    }
+
+    UnionBase(const UnionBase &&) = delete;
+    UnionBase(const UnionBase &) = delete;
+    UnionBase &operator=(const UnionBase &) = delete;
+
+    [[no_unique_address]] T value;
+};
+
+template<typename... Args>
+class Union final : UnionBase<Args>... {
+public:
+    template<typename T>
+    Union(const T &arg) : UnionBase<T>{arg} {
+        m_descriminator = IndexOf<T, Args...>;
+    }
+
+    Union(const Union &other) {
+        m_descriminator = other.m_descriminator;
+
+        (other.do_if<Args>([this, &other]() {
+            auto *ptr = reinterpret_cast<void *>(static_cast<UnionBase<Args> *>(this));
+            new (ptr) UnionBase<Args>{static_cast<const UnionBase<Args> &>(other).value};
+        }), ...);
+    }
+
+    template<typename T>
+    const T &as() const {
+        OK_VERIFY(is<T>());
+        return static_cast<UnionBase<T> *>(this)->value;
+    }
+
+    template<typename T>
+    T &as() {
+        OK_VERIFY(is<T>());
+        return static_cast<UnionBase<T> *>(this)->value;
+    }
+
+    template <typename T>
+    bool is() const {
+        return m_descriminator == IndexOf<T, Args...>;
+    }
+
+    bool operator==(const Union &other) const {
+        if (m_descriminator != other.m_descriminator) {
+            return false;
+        }
+
+        bool out_equal = false;
+
+        (do_if<Args>([this, &other, &out_equal]() {
+            out_equal = static_cast<const UnionBase<Args> *>(this)->value == static_cast<const UnionBase<Args> &>(other).value;
+        }), ...);
+
+        return out_equal;
+    }
+
+    ~Union() {
+        (destruct_if<Args>(), ...);
+    }
+
+private:
+    template <typename T>
+    void destruct_if() {
+        if constexpr (!IsDestructible<T>) {
+            return;
+        }
+
+        if (is<T>()) {
+            static_cast<UnionBase<T> *>(this)->value.~T();
+        }
+    }
+
+    template <typename T, typename F>
+    void do_if(F f) {
+        if (is<T>()) {
+            f();
+        }
+    }
+
+    template <typename T, typename F>
+    void do_if(F f) const {
+        if (is<T>()) {
+            f();
+        }
+    }
+
+    U32 m_descriminator;
+};
 } // namespace xmdb

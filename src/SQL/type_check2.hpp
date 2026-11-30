@@ -1,7 +1,10 @@
 #pragma once
 
 #include <Core/Result.hpp>
+#include <Core/meta.hpp>
 #include <Core/util.hpp>
+#include <Core/image.hpp>
+
 #include "ast.hpp"
 
 using ok::Allocator;
@@ -44,13 +47,21 @@ const char *column_type_to_string(ColumnType type);
  */
 ok::Optional<ColumnType> parse_column_type(ok::StringView sv);
 
+/**
+ * @brief Schema for a table with typed columns.
+ */
+struct TypedTableSchema {
+    Slice<String> column_names; ///< Names of the columns.
+    Slice<ColumnType> column_types; ///< Types of the columns.
+};
+
 #define XMDB_ENUM_TYPES                                                        \
     X(INT)                                                                     \
     X(STRING)                                                                  \
     X(PNG)                                                                     \
     X(IMAGE_CHUNK)                                                             \
     X(BOOL)                                                                    \
-    X(NULL)                                                                    \
+    X(NIL)                                                                     \
     X(TABLE)                                                                   \
     X(FLOAT)                                                                   \
     X(DOUBLE)
@@ -58,10 +69,29 @@ ok::Optional<ColumnType> parse_column_type(ok::StringView sv);
 /**
  * @brief Supported SQL data types.
  */
-enum Type {
-#define X(type) TYPE_##type,
+enum class TypeKind {
+#define X(type) type,
     XMDB_ENUM_TYPES
 #undef X
+};
+
+struct Type {
+    static const Type INT;
+    static const Type STRING;
+    static const Type BOOL;
+    static const Type NIL;
+    static const Type FLOAT;
+    static const Type DOUBLE;
+    static const Type TEXT;
+    static const Type PNG;
+
+    static Type make_image_chunk(U32 w, U32 h, PixelFormat pf);
+
+    bool operator==(const Type &other) const = default;
+    bool operator!=(const Type &other) const = default;
+
+    TypeKind kind;
+    Union<TypedTableSchema *> value;
 };
 
 /**
@@ -93,14 +123,6 @@ bool is_image(ColumnType type);
 const char *type_name(Type type);
 
 /**
- * @brief Schema for a table with typed columns.
- */
-struct TypedTableSchema {
-    Slice<String> column_names; ///< Names of the columns.
-    Slice<ColumnType> column_types; ///< Types of the columns.
-};
-
-/**
  * @brief Signature of a SQL function.
  */
 struct FunctionSignature {
@@ -109,6 +131,7 @@ struct FunctionSignature {
 };
 
 struct TypedQuery { /* TODO */
+    Query *untyped;
 };
 
 struct DatabaseSchema {
@@ -158,9 +181,49 @@ private:
 
     Result<void, ErrorWithSourceLocation> type_check_use_stmt(UseStmt *);
 
+    Result<Type, ErrorWithSourceLocation> type_check_select_expr(SelectExpr *);
+
+    Result<Type, ErrorWithSourceLocation> type_check_call_expr(CallExpr *);
+
+    Result<Type, ErrorWithSourceLocation>
+    type_check_identifier_expr(IdentifierExpr *);
+
+    Result<Type, ErrorWithSourceLocation> type_check_star_expr(StarExpr *);
+
+    Result<Type, ErrorWithSourceLocation>
+    type_check_binary_op_expr(BinaryOpExpr *);
+
+    struct Scope {
+        enum class Kind {
+            GLOBAL,
+            TABLE,
+        };
+
+        Kind kind;
+        ok::Optional<TypedTableSchema *> table_schema;
+    };
+
+    Scope current_scope() const {
+        OK_ASSERT(m_scope_stack.count > 0);
+        return m_scope_stack[m_scope_stack.count - 1];
+    }
+
+    auto enter_scope(Scope::Kind kind) {
+        OK_ASSERT(kind != Scope::Kind::TABLE);
+        m_scope_stack.push(Scope{.kind = kind, .table_schema = {}});
+        return ScopeGuard{[this]() { m_scope_stack.pop(); }};
+    }
+
+    auto enter_scope(TypedTableSchema *table_schema) {
+        m_scope_stack.push(Scope{.kind = Scope::Kind::TABLE,
+                                 .table_schema = table_schema});
+        return ScopeGuard{[this]() { m_scope_stack.pop(); }};
+    }
+
+    ok::Allocator *m_allocator;
     DatabaseSchema *m_current_db_schema;
     ok::Table<StringView, DatabaseSchema *> m_db_schemas;
-    ok::Allocator *m_allocator;
+    ok::List<Scope> m_scope_stack;
     StringView m_source;
 };
 }; // namespace xmdb::SQL

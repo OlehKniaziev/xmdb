@@ -128,19 +128,19 @@ public:
      * @brief Constructs a constant integer value.
      * @param i The integer value.
      */
-    explicit ConstDBValue(S64 i) : ConstDBValue{SQL::TYPE_INT, ConstKind::INT, reinterpret_cast<void *>(i)} {}
+    explicit ConstDBValue(S64 i) : ConstDBValue{SQL::Type::INT, ConstKind::INT, reinterpret_cast<void *>(i)} {}
 
     /**
      * @brief Constructs a constant string value.
      * @param s Pointer to the string value.
      */
-    explicit ConstDBValue(ok::String *s) : ConstDBValue{SQL::TYPE_STRING, ConstKind::STRING, static_cast<void *>(s)} {}
+    explicit ConstDBValue(ok::String *s) : ConstDBValue{SQL::Type::STRING, ConstKind::STRING, static_cast<void *>(s)} {}
 
     /**
      * @brief Constructs a constant boolean value.
      * @param b The boolean value.
      */
-    explicit ConstDBValue(bool b) : ConstDBValue{SQL::TYPE_BOOL, ConstKind::BOOL, reinterpret_cast<void *>(static_cast<U64>(b))} {}
+    explicit ConstDBValue(bool b) : ConstDBValue{SQL::Type::BOOL, ConstKind::BOOL, reinterpret_cast<void *>(static_cast<U64>(b))} {}
 
     /**
      * @brief Gets the constant kind.
@@ -221,7 +221,7 @@ private:
  */
 class NoneDBValue : public DBValue {
 public:
-    NoneDBValue() : DBValue{SQL::TYPE_NULL, Kind::NONE} {}
+    NoneDBValue() : DBValue{SQL::Type::NIL, Kind::NONE} {}
 };
 
 /**
@@ -287,7 +287,19 @@ public:
      * @param data The raw pixel data.
      * @param format The pixel format.
      */
-    ImageDataDBValue(U32 width, U32 height, ok::Slice<U8> data, PixelFormat format) : DBValue{SQL::TYPE_IMAGE_CHUNK, Kind::IMAGE_DATA}, m_width{width}, m_height{height}, m_data{data}, m_format{format} {}
+    ImageDataDBValue(
+        U32 width,
+        U32 height,
+        ok::Slice<U8> data,
+        PixelFormat format
+    ) : DBValue{
+            SQL::Type::make_image_chunk(width, height, format),
+            Kind::IMAGE_DATA,
+        },
+        m_width{width},
+        m_height{height},
+        m_data{data},
+        m_format{format} {}
 
     /**
      * @brief Gets the width of the image.
@@ -336,7 +348,7 @@ public:
     /**
      * @brief Constructs a new DelayedDBValue.
      */
-    explicit DelayedDBValue() : DBValue{{}, Kind::DELAYED}, m_value{} {}
+    explicit DelayedDBValue() : DBValue{SQL::Type::NIL, Kind::DELAYED}, m_value{} {}
 
     /**
      * @brief Sets the actual value.

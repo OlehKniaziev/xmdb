@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ok.hpp"
+#include "util.hpp"
 
 namespace xmdb {
 #define EXPECT(x)                                                              \
@@ -23,14 +23,14 @@ public:
      * @brief Constructs a success Result.
      * @param ok The success value.
      */
-    Result(const TOk &ok) : m_ok{true}, m_u{.ok_val = ok} {
+    Result(const TOk &ok) : m_u{ok} {
     }
 
     /**
      * @brief Constructs an error Result.
      * @param error The error value.
      */
-    Result(const TError &error) : m_ok{false}, m_u{.error_val = error} {
+    Result(const TError &error) : m_u{error} {
     }
 
     /**
@@ -109,15 +109,11 @@ public:
      * @return true if success, false if error.
      */
     bool ok() const {
-        return m_ok;
+        return m_u.template is<TOk>();
     }
 
 private:
-    bool m_ok;
-    union {
-        TOk ok_val;
-        TError error_val;
-    } m_u;
+    Union<TOk, TError> m_u;
 };
 
 template<typename TError>
@@ -184,7 +180,7 @@ TOk &Result<TOk, TError>::unwrap() {
         OK_PANIC("Called 'unwrap' on an error value");
     }
 
-    return m_u.ok_val;
+    return m_u.template as<TOk>();
 }
 
 template<typename TOk, typename TError>
@@ -193,7 +189,7 @@ const TOk &Result<TOk, TError>::unwrap() const {
         OK_PANIC("Called 'unwrap' on an error value");
     }
 
-    return m_u.ok_val;
+    return m_u.template as<TOk>();
 }
 
 template<typename TOk, typename TError>
@@ -214,7 +210,7 @@ TError &Result<TOk, TError>::error() {
         OK_PANIC("Called 'error' on an ok value");
     }
 
-    return m_u.error_val;
+    return m_u.template as<TError>();
 }
 
 template<typename TOk, typename TError>
@@ -223,7 +219,7 @@ const TError &Result<TOk, TError>::error() const {
         OK_PANIC("Called 'error' on an ok value");
     }
 
-    return m_u.error_val;
+    return m_u.template as<TError>();
 }
 
 template<typename TOk, typename TError>

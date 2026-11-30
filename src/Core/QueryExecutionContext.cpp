@@ -270,7 +270,7 @@ void QueryExecutionContext::alter_user_property(StringView user_name, StringView
     QueryGraph::AtomicNode *atomic_node = alter_user_atomic_node.get();
 
     if (property_name == "PASSWORD"_sv) {
-        if (value->type() != SQL::TYPE_STRING)
+        if (value->type() != SQL::Type::STRING)
             XMDB_FAIL_FMT(this, "expected user password to be of type string, got type '%s' instead",
                      SQL::type_name(value->type()));
 

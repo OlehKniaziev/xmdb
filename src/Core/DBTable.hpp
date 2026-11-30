@@ -255,7 +255,7 @@ public:
      * @param allocator The allocator to use.
      * @param constant The constant value.
      */
-    explicit DBTableStream(ok::Allocator *allocator, ConstDBValue constant) : m_allocator{allocator}, m_type{Type::CONSTANT}, m_u{.constant = constant} {}
+    explicit DBTableStream(ok::Allocator *allocator, ConstDBValue constant) : m_allocator{allocator}, m_type{Type::CONSTANT}, m_u{constant} {}
 
     using Computation = ok::Optional<Value> (*)(void *);
 
@@ -265,7 +265,7 @@ public:
      * @param comp The computation function.
      * @param arg The argument to pass to the computation function.
      */
-    DBTableStream(ok::Allocator *allocator, Computation comp, void *arg) : m_allocator{allocator}, m_type{Type::COMPUTE}, m_u{.compute = {.comp = comp, .arg = arg}} {}
+    DBTableStream(ok::Allocator *allocator, Computation comp, void *arg) : m_allocator{allocator}, m_type{Type::COMPUTE}, m_u{ComputationStream{.comp = comp, .arg = arg}} {}
 
 
     /**
@@ -279,7 +279,7 @@ public:
                   UZ column_index) : m_allocator{allocator},
                                      m_type{Type::COLUMN},
                                      m_u{
-                                         .column = {
+                                         ColumnStream{
                                              .table = table,
                                              .column_index = column_index,
                                              .current_record = 0,
@@ -289,7 +289,8 @@ public:
     {
         TableLayout layout = table->layout();
         ColumnLayout col_layout = layout.columns[column_index];
-        m_u.column.buffer = allocator->alloc<U8>(col_layout.size);
+        auto &column_stream = m_u.as<ColumnStream>();
+        column_stream.buffer = allocator->alloc<U8>(col_layout.size);
     }
 
 
@@ -322,11 +323,11 @@ private:
 
     ok::Allocator *m_allocator;
     Type m_type;
-    union {
-        ConstDBValue constant;
-        ComputationStream compute;
-        ColumnStream column;
-    } m_u;
+    Union<
+        ConstDBValue,
+        ComputationStream,
+        ColumnStream
+    > m_u;
 };
 
 /**
