@@ -7,7 +7,7 @@ using namespace ok::literals;
 
 namespace xmdb::SQL {
 const char *column_type_to_string_table[] = {
-    #define X(type) [static_cast<UZ>(ColumnTypeKind::type)] = #type,
+    #define X(type) [static_cast<UZ>(ColumnType::type)] = #type,
         XMDB_ENUM_COLUMN_TYPES
     #undef X
 };
@@ -225,17 +225,17 @@ static Optional<U32> compile_expr(Expr *expr, IrContext *ctx) {
 
 static inline bool parse_type(StringView input, Token where, IrContext *ctx, ColumnType *out) {
     if (input == "int"_sv) {
-        *out = ColumnTypeKind::INTEGER;
+        *out = ColumnType::INTEGER;
         return true;
     }
 
     if (input == "text"_sv) {
-        *out = ColumnTypeKind::TEXT;
+        *out = ColumnType::TEXT;
         return true;
     }
 
     if (input == "PNG"_sv) {
-        *out = ColumnTypeKind::PNG;
+        *out = ColumnType::PNG;
         return true;
     }
 
@@ -415,15 +415,15 @@ struct StmtGraphNode {
 
     const char *type_pretty() const {
         switch (type()) {
-        case TypeKind::EQ:     return "Equal";
-        case TypeKind::GT:     return "Greater";
-        case TypeKind::LT:     return "Less";
-        case TypeKind::DELETE: return "Delete";
-        case TypeKind::INSERT: return "Insert";
-        case TypeKind::LEAF:   return "Leaf";
-        case TypeKind::STAR:   return "*";
-        case TypeKind::UPDATE: return "Update";
-        case TypeKind::SELECT: return "Select";
+        case Type::EQ:     return "Equal";
+        case Type::GT:     return "Greater";
+        case Type::LT:     return "Less";
+        case Type::DELETE: return "Delete";
+        case Type::INSERT: return "Insert";
+        case Type::LEAF:   return "Leaf";
+        case Type::STAR:   return "*";
+        case Type::UPDATE: return "Update";
+        case Type::SELECT: return "Select";
         }
 
         OK_UNREACHABLE();

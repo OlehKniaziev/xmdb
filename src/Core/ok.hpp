@@ -955,12 +955,16 @@ struct String : public StringBase<String, char> {
     List<char> data;
 };
 
+template<typename T>
+static inline T zero_value_of() {
+    static constexpr U8 zeroes[sizeof(T)] = {};
+    return *reinterpret_cast<const T *>(zeroes);
+}
+
 template <template <typename> class Self, typename T>
 struct OptionalBase {
     static Self<T> empty() {
-        U8 buf[sizeof(Self<T>)] = {};
-        Self<T> *opt = reinterpret_cast<Self<T> *>(buf);
-        return *opt;
+        return zero_value_of<Self<T>>();
     }
 
     const T& or_else(const T& other) const {
@@ -1003,9 +1007,9 @@ template <typename T>
 struct Optional : public OptionalBase<Optional, T> {
     using ValueType = T;
 
-    Optional() : _has_value{false} {}
+    Optional() : _has_value{false}, value{zero_value_of<T>()} {}
 
-    Optional(ValueType value) : _has_value{true}, value{value} {}
+    Optional(const ValueType &value) : _has_value{true}, value{value} {}
 
     inline bool has_value() const {
         return _has_value;

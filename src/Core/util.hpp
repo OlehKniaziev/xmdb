@@ -123,17 +123,11 @@ struct MallocAllocator : public ok::Allocator {
 #endif // !OK_NO_STDLIB
 
 template<typename T>
-static inline auto zero_value() -> T {
-    static constexpr U8 zeroes[sizeof(T)] = {};
-    return *reinterpret_cast<const T *>(zeroes);
-}
-
-template<typename T>
 struct UnionBase {
     explicit UnionBase(const T &val) : value{val} {
     }
 
-    UnionBase() : value{zero_value<T>()} {
+    UnionBase() : value{ok::zero_value_of<T>()} {
     }
 
     UnionBase(const UnionBase &&) = delete;
@@ -151,7 +145,7 @@ public:
         m_descriminator = IndexOf<T, Args...>;
     }
 
-    Union(const Union &other) {
+    Union(const Union &other) : UnionBase<TypeAt<0, Args...>>{} {
         m_descriminator = other.m_descriminator;
 
         (other.do_if<Args>([this, &other]() {
@@ -161,15 +155,25 @@ public:
     }
 
     template<typename T>
+    const T &as_unchecked() const {
+        return static_cast<UnionBase<T> *>(this)->value;
+    }
+
+    template<typename T>
+    T &as_unchecked() {
+        return static_cast<UnionBase<T> *>(this)->value;
+    }
+
+    template<typename T>
     const T &as() const {
         OK_VERIFY(is<T>());
-        return static_cast<UnionBase<T> *>(this)->value;
+        return as_unchecked<T>();
     }
 
     template<typename T>
     T &as() {
         OK_VERIFY(is<T>());
-        return static_cast<UnionBase<T> *>(this)->value;
+        return as_unchecked<T>();
     }
 
     template <typename T>

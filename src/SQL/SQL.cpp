@@ -1,7 +1,7 @@
 #include "SQL.hpp"
 
 #include "Parser.hpp"
-#include "type_check.hpp"
+#include "type_check2.hpp"
 #include "util.hpp"
 
 namespace xmdb::SQL {
@@ -10,6 +10,7 @@ bool compile_and_type_check_source(ok::ArenaAllocator *arena,
                                    TypedCompiledQuery *typed_query,
                                    String *error,
                                    IrContext *ir_ctx_arg) {
+#if 0
     Parser parser{arena, source};
 
     Optional<Query> query = parser.query();
@@ -37,13 +38,26 @@ bool compile_and_type_check_source(ok::ArenaAllocator *arena,
     }
 
     TypingContext t_ctx{arena, source};
-    if (!type_check_query(&typed_query->untyped, &t_ctx, typed_query)) {
-        ErrorWithSourceLocation typing_error = t_ctx.error.get();
+    auto res = t_ctx.type_check_query(&typed_query->untyped);
+
+    if (!res) {
+        ErrorWithSourceLocation typing_error = res.error();
         StringView error_message = typing_error.message.view();
         *error = format_error(arena, typing_error.location, error_message);
         return false;
     }
 
+    *typed_query = res.ok();
+
     return true;
+#endif // 0
+
+    OK_UNUSED(arena);
+    OK_UNUSED(source);
+    OK_UNUSED(typed_query);
+    OK_UNUSED(error);
+    OK_UNUSED(ir_ctx_arg);
+
+    OK_TODO();
 }
 } // namespace xmdb::SQL

@@ -51,6 +51,8 @@ ok::Optional<ColumnType> parse_column_type(ok::StringView sv);
  * @brief Schema for a table with typed columns.
  */
 struct TypedTableSchema {
+    bool operator==(const TypedTableSchema &other) const;
+
     Slice<String> column_names; ///< Names of the columns.
     Slice<ColumnType> column_types; ///< Types of the columns.
 };
@@ -85,13 +87,17 @@ struct Type {
     static const Type TEXT;
     static const Type PNG;
 
+    Type() = delete;
+
+    Type(TypedTableSchema schema) : kind{TypeKind::TABLE}, value{schema} {}
+
     static Type make_image_chunk(U32 w, U32 h, PixelFormat pf);
 
     bool operator==(const Type &other) const = default;
     bool operator!=(const Type &other) const = default;
 
     TypeKind kind;
-    Union<TypedTableSchema *> value;
+    Union<TypedTableSchema> value;
 };
 
 /**
@@ -160,11 +166,27 @@ public:
     Optional<ErrorWithSourceLocation> error;
 
 private:
+    struct Scope {
+        enum class Kind {
+            GLOBAL,
+            TABLE,
+        };
+
+        Kind kind;
+        ok::Optional<TypedTableSchema *> table_schema;
+    };
+
     Result<TypedTableSchema, ErrorWithSourceLocation>
     lookup_table(Token where, ok::StringView name);
 
     Result<DatabaseSchema *, ErrorWithSourceLocation>
     lookup_db(Token where, ok::StringView name);
+
+    Optional<Type>
+    lookup_ident_in_scope(StringView ident, Scope scope);
+
+    Optional<Type>
+    lookup_ident(StringView ident);
 
     Result<void, ErrorWithSourceLocation>
     type_check_create_table_stmt(CreateTableStmt *);
@@ -192,16 +214,6 @@ private:
 
     Result<Type, ErrorWithSourceLocation>
     type_check_binary_op_expr(BinaryOpExpr *);
-
-    struct Scope {
-        enum class Kind {
-            GLOBAL,
-            TABLE,
-        };
-
-        Kind kind;
-        ok::Optional<TypedTableSchema *> table_schema;
-    };
 
     Scope current_scope() const {
         OK_ASSERT(m_scope_stack.count > 0);

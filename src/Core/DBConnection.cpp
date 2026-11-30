@@ -21,16 +21,16 @@ DBConnection::DBConnection(DBPool *pool, DBDescriptor *db, DBUser *user) :
 
 static inline ColumnType type_to_column_type(Type type) {
     switch (type.kind) {
-    case TYPE_INT:         return ColumnTypeKind::INTEGER;
-    case TYPE_STRING:      return ColumnTypeKind::TEXT;
-    case TYPE_PNG:         return ColumnTypeKind::PNG;
-    case TYPE_BOOL:        return ColumnTypeKind::BOOLEAN;
-    case TYPE_FLOAT:       return ColumnTypeKind::FLOAT;
-    case TYPE_DOUBLE:      return ColumnTypeKind::DOUBLE;
+    case TypeKind::INT:         return ColumnType::INTEGER;
+    case TypeKind::STRING:      return ColumnType::TEXT;
+    case TypeKind::PNG:         return ColumnType::PNG;
+    case TypeKind::BOOL:        return ColumnType::BOOLEAN;
+    case TypeKind::FLOAT:       return ColumnType::FLOAT;
+    case TypeKind::DOUBLE:      return ColumnType::DOUBLE;
 
-    case TYPE_IMAGE_CHUNK:
-    case TYPE_NULL:
-    case TYPE_TABLE: OK_PANIC("Unsupported type to column type conversion");
+    case TypeKind::IMAGE_CHUNK:
+    case TypeKind::NIL:
+    case TypeKind::TABLE: OK_PANIC("Unsupported type to column type conversion");
     }
 
     OK_UNREACHABLE();
@@ -349,7 +349,7 @@ T extract(Allocator *allocator, Slice<DBValue *> values) {
 template<>
 U32 extract<U32>(Allocator *allocator, DBValue *db_value) {
     Value value = poll(allocator, db_value).get();
-    OK_ASSERT(value.type() == Value::TypeKind::INT);
+    OK_ASSERT(value.type() == Value::Type::INT);
 
     S64 i = value.as_int();
 
@@ -363,10 +363,10 @@ template<>
 StringView extract<StringView>(Allocator *allocator, DBValue *db_value) {
     Value value = poll(allocator, db_value).get();
 
-    if (value.type() == Value::TypeKind::STRING) {
+    if (value.type() == Value::Type::STRING) {
         const FixedString *s = value.as_string_ptr();
         return s->view();
-    } else if (value.type() == Value::TypeKind::BIG_STRING) {
+    } else if (value.type() == Value::Type::BIG_STRING) {
         return value.as_big_string()->view();
     } else {
         OK_PANIC("value was expected to be of a string type");
@@ -403,7 +403,7 @@ static void fill_column(DBRecord *record, DBTable *table, UZ column_index,
     OK_VERIFY(column_layout.offset + column_layout.size <= record->buffer_size);
 
     switch (column_value.type()) {
-    case Value::TypeKind::INT: {
+    case Value::Type::INT: {
         S64 i = column_value.as_int();
         OK_VERIFY(sizeof(i) == column_layout.size);
 
@@ -421,7 +421,7 @@ static void fill_column(DBRecord *record, DBTable *table, UZ column_index,
 
         break;
     }
-    case Value::TypeKind::BOOL: {
+    case Value::Type::BOOL: {
         bool b = column_value.as_bool();
         OK_VERIFY(sizeof(b) == 1);
         OK_VERIFY(sizeof(b) == column_layout.size);
@@ -429,7 +429,7 @@ static void fill_column(DBRecord *record, DBTable *table, UZ column_index,
         record->buffer[column_layout.offset] = b;
         break;
     }
-    case Value::TypeKind::STRING: {
+    case Value::Type::STRING: {
         FixedString fs = column_value.as_string();
 
         OK_VERIFY(sizeof(fs) == column_layout.size);
@@ -439,7 +439,7 @@ static void fill_column(DBRecord *record, DBTable *table, UZ column_index,
 
         break;
     }
-    case Value::TypeKind::IMAGE_CHUNK: {
+    case Value::Type::IMAGE_CHUNK: {
         ImageChunk *input_chunk = column_value.as_chunk();
 
         if (input_chunk->x != 0) OK_TODO_MSG("Non-zero chunk x");
@@ -496,7 +496,7 @@ static void fill_column(DBRecord *record, DBTable *table, UZ column_index,
 
         OK_VERIFY(image_state_sync(image_state));
 
-        OK_VERIFY(table->columns_types()[column_index] == SQL::ColumnTypeKind::PNG);
+        OK_VERIFY(table->columns_types()[column_index] == SQL::ColumnType::PNG);
 
         Png png = {
                 .header =
@@ -518,7 +518,7 @@ static void fill_column(DBRecord *record, DBTable *table, UZ column_index,
 
         break;
     }
-    case Value::TypeKind::BIG_STRING: {
+    case Value::Type::BIG_STRING: {
         OK_UNREACHABLE();
     }
     }
@@ -567,7 +567,7 @@ static void flush_buffer(QueryExecutionContext *ctx, DBTable *table,
 static void run_single_node(QueryExecutionContext *ctx,
                             QueryGraph::Node *node) {
     switch (node->type()) {
-    case QueryGraph::Node::TypeKind::ALTER_USER: {
+    case QueryGraph::Node::Type::ALTER_USER: {
         QueryGraph::AlterUserNode *alter_node =
                 static_cast<QueryGraph::AlterUserNode *>(node);
 
@@ -602,7 +602,7 @@ static void run_single_node(QueryExecutionContext *ctx,
 
         break;
     }
-    case QueryGraph::Node::TypeKind::INSERT: {
+    case QueryGraph::Node::Type::INSERT: {
         auto *insert_node = static_cast<QueryGraph::InsertNode *>(node);
 
         DBTable *table = insert_node->table();
@@ -689,7 +689,7 @@ static void run_single_node(QueryExecutionContext *ctx,
 
         break;
     }
-    case QueryGraph::Node::TypeKind::CALL: {
+    case QueryGraph::Node::Type::CALL: {
         auto *call_node = static_cast<QueryGraph::CallNode *>(node);
         StringView fn_name = call_node->fn_name();
         Slice<DBValue *> call_args = call_node->args();
@@ -739,7 +739,7 @@ static void run_single_node(QueryExecutionContext *ctx,
     success:
         break;
     }
-    case QueryGraph::Node::TypeKind::EMIT_QUERY: {
+    case QueryGraph::Node::Type::EMIT_QUERY: {
         auto *emit_node = static_cast<QueryGraph::EmitQueryNode *>(node);
 
         Slice<DBTable *> queried_tables = emit_node->queried_tables();
@@ -761,7 +761,7 @@ static void run_single_node(QueryExecutionContext *ctx,
 
         break;
     }
-    case QueryGraph::Node::TypeKind::DELETE_TABLE: {
+    case QueryGraph::Node::Type::DELETE_TABLE: {
         auto *delete_node = static_cast<QueryGraph::DeleteTableNode *>(node);
 
         DBTable *table = delete_node->table();
@@ -785,9 +785,9 @@ static void run_single_node(QueryExecutionContext *ctx,
 
         break;
     }
-    case QueryGraph::Node::TypeKind::READ:   OK_TODO_MSG("READ");
-    case QueryGraph::Node::TypeKind::WRITE:  OK_TODO_MSG("WRITE");
-    case QueryGraph::Node::TypeKind::ATOMIC: {
+    case QueryGraph::Node::Type::READ:   OK_TODO_MSG("READ");
+    case QueryGraph::Node::Type::WRITE:  OK_TODO_MSG("WRITE");
+    case QueryGraph::Node::Type::ATOMIC: {
         XMDB_FIXME("Atomic nodes are not atomic at all currently");
 
         QueryGraph::AtomicNode *atomic_node =
@@ -802,7 +802,7 @@ static void run_single_node(QueryExecutionContext *ctx,
 
         break;
     }
-    case QueryGraph::Node::TypeKind::WRITE_COLUMN: {
+    case QueryGraph::Node::Type::WRITE_COLUMN: {
         auto *wc_node = static_cast<QueryGraph::WriteColumnNode *>(node);
         DBTable *table = wc_node->table();
         UZ col_idx = wc_node->idx();

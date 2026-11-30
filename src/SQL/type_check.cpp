@@ -1,14 +1,15 @@
 #include "type_check.hpp"
 #include <SQL/ir.hpp>
 
+#if 0
 namespace xmdb::SQL {
 static inline bool type_is_comparable(Type type) {
-    return type == TYPE_NULL || type == TYPE_INT || type == TYPE_STRING || type == TYPE_BOOL;
+    return type == Type::NIL || type == Type::INT || type == Type::STRING || type == Type::BOOL;
 }
 
 static inline bool find_column(TypedTableSchema schema, StringView name, Type *type) {
     for (UZ i = 0; i < schema.column_names.count; ++i) {
-        if (schema.column_names[i].has_value() && schema.column_names[i].value == name) {
+        if (schema.column_names[i] == name) {
             *type = schema.column_types[i];
             return true;
         }
@@ -18,13 +19,13 @@ static inline bool find_column(TypedTableSchema schema, StringView name, Type *t
 }
 
 static inline bool types_are_equal(Type lhs, Type rhs) {
-    if (lhs == TYPE_NULL || rhs == TYPE_NULL) return true;
+    if (lhs == Type::NIL || rhs == Type::NIL) return true;
 
     if (is_image(lhs) && is_image(rhs)) return true;
 
     if (lhs != rhs) return false;
 
-    if (lhs == TYPE_TABLE) {
+    if (lhs == Type::TABLE) {
         OK_TODO();
     }
 
@@ -38,32 +39,32 @@ static void error_on(TypingContext *ctx, Token token, String message) {
 
 Type column_type_to_type(ColumnType column_type) {
     switch (column_type) {
-    case ColumnTypeKind::INTEGER: return TYPE_INT;
-    case ColumnTypeKind::FLOAT:   return TYPE_FLOAT;
-    case ColumnTypeKind::DOUBLE:  return TYPE_DOUBLE;
-    case ColumnTypeKind::TEXT:    return TYPE_STRING;
-    case ColumnTypeKind::PNG:     return TYPE_PNG;
-    case ColumnTypeKind::BOOLEAN: return TYPE_BOOL;
+    case ColumnTypeKind::INTEGER: return Type::INT;
+    case ColumnTypeKind::FLOAT:   return Type::FLOAT;
+    case ColumnTypeKind::DOUBLE:  return Type::DOUBLE;
+    case ColumnTypeKind::TEXT:    return Type::STRING;
+    case ColumnTypeKind::PNG:     return Type::PNG;
+    case ColumnTypeKind::BOOLEAN: return Type::BOOL;
     }
 
     OK_UNREACHABLE();
 }
 
 bool is_image(Type ty) {
-    return ty == TYPE_PNG || ty == TYPE_IMAGE_CHUNK;
+    return ty == Type::PNG || ty == Type::IMAGE_CHUNK;
 }
 
 const char *type_name(Type type) {
     switch (type) {
-    case TYPE_BOOL:        return "bool";
-    case TYPE_STRING:      return "string";
-    case TYPE_NULL:        return "null";
-    case TYPE_INT:         return "int";
-    case TYPE_TABLE:       return "table";
-    case TYPE_FLOAT:       return "float";
-    case TYPE_DOUBLE:      return "double";
-    case TYPE_PNG:         return "PNG";
-    case TYPE_IMAGE_CHUNK: return "image";
+    case Type::BOOL:        return "bool";
+    case Type::STRING:      return "string";
+    case Type::NIL:        return "null";
+    case Type::INT:         return "int";
+    case Type::TABLE:       return "table";
+    case Type::FLOAT:       return "float";
+    case Type::DOUBLE:      return "double";
+    case Type::PNG:         return "PNG";
+    case Type::IMAGE_CHUNK: return "image";
     }
 
     OK_UNREACHABLE();
@@ -96,27 +97,27 @@ static inline bool type_check_ir_instruction(U32 ip, CompiledQuery *ir_emitter, 
             return false;
         }
 
-        ctx->ir_instruction_types.put(ip, {TYPE_BOOL});
+        ctx->ir_instruction_types.put(ip, {Type::BOOL});
         return true;
     }
     case IRInstructionOperator_ConstInt: {
-        ctx->ir_instruction_types.put(ip, TYPE_INT);
+        ctx->ir_instruction_types.put(ip, Type::INT);
         return true;
     }
     case IRInstructionOperator_ConstString: {
-        ctx->ir_instruction_types.put(ip, TYPE_STRING);
+        ctx->ir_instruction_types.put(ip, Type::STRING);
         return true;
     }
     case IRInstructionOperator_ConstTrue: {
-        ctx->ir_instruction_types.put(ip, TYPE_BOOL);
+        ctx->ir_instruction_types.put(ip, Type::BOOL);
         return true;
     }
     case IRInstructionOperator_ConstFalse: {
-        ctx->ir_instruction_types.put(ip, TYPE_BOOL);
+        ctx->ir_instruction_types.put(ip, Type::BOOL);
         return true;
     }
     case IRInstructionOperator_ConstNull: {
-        ctx->ir_instruction_types.put(ip, TYPE_NULL);
+        ctx->ir_instruction_types.put(ip, Type::NIL);
         return true;
     }
     case IRInstructionOperator_FetchTable: {
@@ -341,17 +342,17 @@ Type cpp_to_tt() = delete;
 
 template <>
 Type cpp_to_tt<ok::StringView>() {
-    return TYPE_STRING;
+    return Type::STRING;
 }
 
 template <>
 Type cpp_to_tt<U32>() {
-    return TYPE_INT;
+    return Type::INT;
 }
 
 template <>
 Type cpp_to_tt<ImageChunk>() {
-    return TYPE_IMAGE_CHUNK;
+    return Type::IMAGE_CHUNK;
 }
 
 template <typename... Args>
@@ -379,3 +380,5 @@ XMDB_ENUM_BUILTIN_FUNCTIONS
 #undef X
 }
 }; // namespace xmdb::SQL
+
+#endif // 0

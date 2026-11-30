@@ -195,13 +195,13 @@ const TOk &Result<TOk, TError>::unwrap() const {
 template<typename TOk, typename TError>
 TOk &Result<TOk, TError>::unwrap_unchecked() {
     OK_ASSERT(ok());
-    return m_u.ok_val;
+    return m_u.template as_unchecked<TOk>();
 }
 
 template<typename TOk, typename TError>
 const TOk &Result<TOk, TError>::unwrap_unchecked() const {
     OK_ASSERT(ok());
-    return m_u.ok_val;
+    return m_u.template as_unchecked<TOk>();
 }
 
 template<typename TOk, typename TError>
@@ -225,13 +225,13 @@ const TError &Result<TOk, TError>::error() const {
 template<typename TOk, typename TError>
 TError &Result<TOk, TError>::error_unchecked() {
     OK_ASSERT(!ok());
-    return m_u.error_val;
+    return m_u.template as_unchecked<TError>();
 }
 
 template<typename TOk, typename TError>
 const TError &Result<TOk, TError>::error_unchecked() const {
     OK_ASSERT(!ok());
-    return m_u.error_val;
+    return m_u.template as_unchecked<TError>();
 }
 
 template<typename TOk, typename TError>

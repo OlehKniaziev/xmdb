@@ -23,12 +23,6 @@ bool is_image(Type ty) {
     return ty.kind == TypeKind::PNG || ty.kind == TypeKind::IMAGE_CHUNK;
 }
 
-namespace {
-bool is_comparable(TypeKind type) {
-    return type == TypeKind::NIL || type == TypeKind::INT || type == TypeKind::STRING ||
-           type == TypeKind::BOOL;
-}
-
 Type column_type_to_type(ColumnType ct) {
     switch (ct) {
     case ColumnType::FLOAT:   return Type::FLOAT;
@@ -40,6 +34,12 @@ Type column_type_to_type(ColumnType ct) {
     }
 
     OK_UNREACHABLE();
+}
+
+namespace {
+bool is_comparable(TypeKind type) {
+    return type == TypeKind::NIL || type == TypeKind::INT || type == TypeKind::STRING ||
+           type == TypeKind::BOOL;
 }
 
 const char *type_name(ColumnType type) {
@@ -403,47 +403,80 @@ TypingContext::type_check_select_expr(SelectExpr *select) {
             type_name(table_type));
     }
 
-    auto *table_schema = table_type.value.as<TypedTableSchema *>();
-    auto _scope_guard = enter_scope(table_schema);
+    auto table_schema = table_type.value.as<TypedTableSchema>();
+    auto _scope_guard = enter_scope(&table_schema);
 
     OK_TODO();
 }
 
-Result<Type, ErrorWithSourceLocation>
-TypingContext::type_check_identifier_expr(IdentifierExpr *identifier) {
-    Scope scope = current_scope();
-
+Optional<Type>
+TypingContext::lookup_ident_in_scope(StringView ident, Scope scope) {
     switch (scope.kind) {
     case Scope::Kind::TABLE: {
         auto *table_schema = scope.table_schema.get();
 
         for (UZ column_idx = 0; column_idx < table_schema->column_names.count; ++column_idx) {
             auto column_name = table_schema->column_names[column_idx];
-            if (column_name != identifier->value) {
+            if (column_name != ident) {
                 continue;
             }
 
             auto column_type = table_schema->column_types[column_idx];
+            return column_type_to_type(column_type);
+        }
 
+        return {};
+    } break;
+    case Scope::Kind::GLOBAL: {
+        auto table_schema_opt = m_current_db_schema->table_schemas.get(ident);
+        if (table_schema_opt) {
+            return Type{table_schema_opt.get()};
+        }
+
+        return {};
+    } break;
+    }
+
+    OK_UNREACHABLE();
+}
+
+Optional<Type>
+TypingContext::lookup_ident(StringView ident) {
+    for (SZ scope_idx = static_cast<SZ>(m_scope_stack.count) - 1; scope_idx >= 0; --scope_idx) {
+        auto scope = m_scope_stack[scope_idx];
+        if (auto type = lookup_ident_in_scope(ident, scope)) {
+            return type;
         }
     }
-    case Scope::Kind::GLOBAL:
 
+    return {};
+}
+
+Result<Type, ErrorWithSourceLocation>
+TypingContext::type_check_identifier_expr(IdentifierExpr *identifier) {
+    auto type_opt = lookup_ident(identifier->value.view());
+    if (type_opt) {
+        return type_opt.get();
     }
+
+    ERR(identifier->token, "could not resolve identifier '%s' in the current context",
+        identifier->value.cstr());
 }
 
 Result<Type, ErrorWithSourceLocation>
 TypingContext::type_check_star_expr(StarExpr *star) {
+    OK_UNUSED(star);
+    OK_TODO();
 }
 
 Result<Type, ErrorWithSourceLocation>
 TypingContext::type_check_expr(Expr *expr) {
     switch (expr->type) {
     case Expr::Type::TRUE_LIT:
-    case Expr::Type::FALSE_LIT:   return TypeKind::BOOL;
-    case Expr::Type::NULL_LIT:    return TypeKind::NIL;
-    case Expr::Type::STRING_LIT:  return TypeKind::STRING;
-    case Expr::Type::INTEGER_LIT: return TypeKind::INT;
+    case Expr::Type::FALSE_LIT:   return Type::BOOL;
+    case Expr::Type::NULL_LIT:    return Type::NIL;
+    case Expr::Type::STRING_LIT:  return Type::STRING;
+    case Expr::Type::INTEGER_LIT: return Type::INT;
     case Expr::Type::BINARY_OP:
         return type_check_binary_op_expr(static_cast<BinaryOpExpr *>(expr));
     case Expr::Type::CALL:
