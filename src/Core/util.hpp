@@ -4,9 +4,9 @@
 #include "ok.hpp"
 #include "meta.hpp"
 
+#if !defined(OK_NO_STDLIB)
 #include <new>
 
-#if !defined(OK_NO_STDLIB)
 #include <common.h>
 #endif // !OK_NO_STDLIB
 
@@ -124,7 +124,7 @@ struct MallocAllocator : public ok::Allocator {
 
 template<typename T>
 struct UnionBase {
-    explicit UnionBase(const T &val) : value{val} {
+    constexpr explicit UnionBase(const T &val) : value{val} {
     }
 
     UnionBase() : value{ok::zero_value_of<T>()} {
@@ -140,12 +140,14 @@ struct UnionBase {
 template<typename... Args>
 class Union final : UnionBase<Args>... {
 public:
-    template<typename T>
-    Union(const T &arg) : UnionBase<T>{arg} {
-        m_descriminator = IndexOf<T, Args...>;
+    constexpr Union() : UnionBase<TypeAt<0, Args...>>{}, m_descriminator{0} {
     }
 
-    Union(const Union &other) : UnionBase<TypeAt<0, Args...>>{} {
+    template<typename T>
+    constexpr Union(const T &arg) : UnionBase<T>{arg}, m_descriminator{IndexOfB<1, T, Args...>} {
+    }
+
+    constexpr Union(const Union &other) : UnionBase<TypeAt<0, Args...>>{} {
         m_descriminator = other.m_descriminator;
 
         (other.do_if<Args>([this, &other]() {
@@ -154,9 +156,22 @@ public:
         }), ...);
     }
 
+    constexpr Union &operator=(const Union &other) {
+        m_descriminator = other.m_descriminator;
+
+        (destruct_if<Args>(), ...);
+
+        (other.do_if<Args>([this, &other]() {
+            auto *ptr = reinterpret_cast<void *>(static_cast<UnionBase<Args> *>(this));
+            new (ptr) UnionBase<Args>{static_cast<const UnionBase<Args> &>(other).value};
+        }), ...);
+
+        return *this;
+    }
+
     template<typename T>
     const T &as_unchecked() const {
-        return static_cast<UnionBase<T> *>(this)->value;
+        return static_cast<const UnionBase<T> *>(this)->value;
     }
 
     template<typename T>
@@ -178,7 +193,7 @@ public:
 
     template <typename T>
     bool is() const {
-        return m_descriminator == IndexOf<T, Args...>;
+        return m_descriminator == IndexOfB<1, T, Args...>;
     }
 
     bool operator==(const Union &other) const {

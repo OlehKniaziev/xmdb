@@ -1,6 +1,19 @@
 #include "type_check2.hpp"
 
 namespace xmdb::SQL {
+constexpr Type::Type(TypeKind kind) : m_value{} {
+    OK_VERIFY(kind != TypeKind::TABLE);
+}
+
+const Type Type::INT{TypeKind::INT};
+const Type Type::STRING{TypeKind::STRING};
+const Type Type::BOOL{TypeKind::BOOL};
+const Type Type::NIL{TypeKind::NIL};
+const Type Type::FLOAT{TypeKind::FLOAT};
+const Type Type::DOUBLE{TypeKind::DOUBLE};
+const Type Type::TEXT{TypeKind::STRING};
+const Type Type::PNG{TypeKind::PNG};
+
 #define ERR(tok, fmt, ...)                                                     \
     do {                                                                       \
         return ErrorWithSourceLocation{                                        \
@@ -9,7 +22,7 @@ namespace xmdb::SQL {
     } while (false)
 
 const char *type_name(Type type) {
-    switch (type.kind) {
+    switch (type.kind()) {
 #define X(type)                                                                \
     case TypeKind::type: return #type;
         XMDB_ENUM_TYPES
@@ -20,7 +33,11 @@ const char *type_name(Type type) {
 }
 
 bool is_image(Type ty) {
-    return ty.kind == TypeKind::PNG || ty.kind == TypeKind::IMAGE_CHUNK;
+    return ty.kind() == TypeKind::PNG || ty.kind() == TypeKind::IMAGE_CHUNK;
+}
+
+bool is_image(ColumnType ty) {
+    return ty == ColumnType::PNG;
 }
 
 Type column_type_to_type(ColumnType ct) {
@@ -54,21 +71,21 @@ const char *type_name(ColumnType type) {
 }
 
 bool is_compatible(Type type, ColumnType col_type) {
-    return (type.kind == TypeKind::INT && col_type == ColumnType::INTEGER) ||
-           (type.kind == TypeKind::STRING && col_type == ColumnType::TEXT) ||
-           (type.kind == TypeKind::FLOAT && col_type == ColumnType::FLOAT) ||
-           (type.kind == TypeKind::DOUBLE && col_type == ColumnType::DOUBLE) ||
+    return (type.kind() == TypeKind::INT && col_type == ColumnType::INTEGER) ||
+           (type.kind() == TypeKind::STRING && col_type == ColumnType::TEXT) ||
+           (type.kind() == TypeKind::FLOAT && col_type == ColumnType::FLOAT) ||
+           (type.kind() == TypeKind::DOUBLE && col_type == ColumnType::DOUBLE) ||
            (is_image(type) && is_image(col_type));
 }
 
 bool are_compatible(Type lhs, Type rhs) {
-    if (lhs.kind == TypeKind::NIL || rhs.kind == TypeKind::NIL) return true;
+    if (lhs.kind() == TypeKind::NIL || rhs.kind() == TypeKind::NIL) return true;
 
     if (is_image(lhs) && is_image(rhs)) return true;
 
     if (lhs != rhs) return false;
 
-    if (lhs.kind == TypeKind::TABLE) {
+    if (lhs.kind() == TypeKind::TABLE) {
         OK_TODO();
     }
 
@@ -368,13 +385,13 @@ TypingContext::type_check_binary_op_expr(BinaryOpExpr *binary_op) {
     case BinaryOpExpr::Kind::EQ:
     case BinaryOpExpr::Kind::GT:
     case BinaryOpExpr::Kind::LT: {
-        if (!is_comparable(lhs_type.kind)) {
+        if (!is_comparable(lhs_type.kind())) {
             ERR(binary_op->lhs->token,
                 "values of type '%s' (lhs) are not compatible",
                 type_name(lhs_type));
         }
 
-        if (!is_comparable(rhs_type.kind)) {
+        if (!is_comparable(rhs_type.kind())) {
             ERR(binary_op->rhs->token,
                 "values of type '%s' (rhs) are not compatible",
                 type_name(rhs_type));
@@ -397,13 +414,13 @@ TypingContext::type_check_call_expr(CallExpr *call) {
 Result<Type, ErrorWithSourceLocation>
 TypingContext::type_check_select_expr(SelectExpr *select) {
     auto table_type = EXPECT(type_check_expr(select->table));
-    if (table_type.kind != TypeKind::TABLE) {
+    if (table_type.kind() != TypeKind::TABLE) {
         ERR(select->table->token,
             "cannot SELECT from an expression of type '%s'",
             type_name(table_type));
     }
 
-    auto table_schema = table_type.value.as<TypedTableSchema>();
+    const auto &table_schema = table_type.table();
     auto _scope_guard = enter_scope(&table_schema);
 
     OK_TODO();
@@ -488,5 +505,7 @@ TypingContext::type_check_expr(Expr *expr) {
     case Expr::Type::STAR:
         return type_check_star_expr(static_cast<StarExpr *>(expr));
     }
+
+    OK_UNREACHABLE();
 }
 } // namespace xmdb::SQL

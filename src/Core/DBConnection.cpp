@@ -20,7 +20,7 @@ DBConnection::DBConnection(DBPool *pool, DBDescriptor *db, DBUser *user) :
 }
 
 static inline ColumnType type_to_column_type(Type type) {
-    switch (type.kind) {
+    switch (type.kind()) {
     case TypeKind::INT:         return ColumnType::INTEGER;
     case TypeKind::STRING:      return ColumnType::TEXT;
     case TypeKind::PNG:         return ColumnType::PNG;

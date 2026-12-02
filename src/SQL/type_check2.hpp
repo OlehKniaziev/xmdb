@@ -78,6 +78,7 @@ enum class TypeKind {
 };
 
 struct Type {
+public:
     static const Type INT;
     static const Type STRING;
     static const Type BOOL;
@@ -89,15 +90,26 @@ struct Type {
 
     Type() = delete;
 
-    Type(TypedTableSchema schema) : kind{TypeKind::TABLE}, value{schema} {}
+    Type(TypedTableSchema schema) : m_kind{TypeKind::TABLE}, m_value{schema} {}
 
     static Type make_image_chunk(U32 w, U32 h, PixelFormat pf);
 
     bool operator==(const Type &other) const = default;
     bool operator!=(const Type &other) const = default;
 
-    TypeKind kind;
-    Union<TypedTableSchema> value;
+    TypeKind kind() const { return m_kind; }
+
+    const TypedTableSchema &table() const {
+        OK_ASSERT(m_kind == TypeKind::TABLE);
+
+        return m_value.as<TypedTableSchema>();
+    }
+
+private:
+    constexpr Type(TypeKind kind);
+
+    TypeKind m_kind;
+    Union<TypedTableSchema> m_value;
 };
 
 /**
@@ -173,7 +185,7 @@ private:
         };
 
         Kind kind;
-        ok::Optional<TypedTableSchema *> table_schema;
+        ok::Optional<const TypedTableSchema *> table_schema;
     };
 
     Result<TypedTableSchema, ErrorWithSourceLocation>
@@ -226,7 +238,7 @@ private:
         return ScopeGuard{[this]() { m_scope_stack.pop(); }};
     }
 
-    auto enter_scope(TypedTableSchema *table_schema) {
+    auto enter_scope(const TypedTableSchema *table_schema) {
         m_scope_stack.push(Scope{.kind = Scope::Kind::TABLE,
                                  .table_schema = table_schema});
         return ScopeGuard{[this]() { m_scope_stack.pop(); }};

@@ -314,7 +314,7 @@ int main(int argc, char **argv) {
                         web_json_object value_obj = column_value.Object;
 
                         switch (column_type) {
-                        case xmdb::SQL::ColumnTypeKind::PNG: {
+                        case xmdb::SQL::ColumnType::PNG: {
                             xmdb::Result<xmdb::ImageChunk, ok::String> parse_result = parse_image_chunk_from_json_object(&arena_adapter, value_obj);
 
                             if (!parse_result.ok()) {
